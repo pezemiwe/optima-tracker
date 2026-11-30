@@ -8,8 +8,8 @@
 const doc = {
   product: 'Cortex Tracker',
   title: 'Business & Product Requirements Document',
-  version: '2.0',
-  date: '24 November 2026',
+  version: '2.1',
+  date: '30 November 2026',
   status: 'Draft for review',
 };
 
@@ -20,9 +20,10 @@ const businessRequirements = [
   ['BR-03', 'Fast and simple to adopt', 'Setup in minutes, first task in minutes, and a responsive interface that stays fast on large projects.', 'Median time to first task under 5 minutes; a 10,000-task project usable in under 1 second.'],
   ['BR-04', 'Secure and auditable by default', 'Role-based access, strong sign-in, and large-organisation controls (SSO, two-factor, audit log, private projects) before selling to large organisations.', 'Independent penetration test with no open high findings; SSO and the audit log are in use.'],
   ['BR-05', 'Low cost of ownership', 'Deployable by a small team on commodity hosting (one Node service and PostgreSQL) without specialist operations staff.', 'Production deployment in under 30 minutes by a non-specialist following the README.'],
-  ['BR-06', 'Accessible to everyone', 'Usable with keyboard and assistive technology such as screen readers; meets WCAG 2.1 level AA.', 'Zero serious or critical automated findings on every main screen, checked on every change.'],
+  ['BR-06', 'Accessible to everyone', 'Usable with keyboard and assistive technology such as screen readers; meets WCAG 2.1 level AA.', 'No automated scan findings of serious or critical level on any main screen, checked on every change, plus a manual keyboard and screen-reader audit before general availability.'],
   ['BR-07', 'Easy to switch to', 'Import from other work-management tools and from CSV so adoption does not mean re-keying work.', 'A 1,000-task project imported with field mapping in under 15 minutes.'],
   ['BR-08', 'Fits the customer\'s stack', 'A public API, webhooks (messages sent to other systems when something changes) and built-in links to chat, code and calendar tools.', 'Public API with documented scopes; Slack, Teams and GitHub integrations generally available.'],
+  ['BR-10', 'Reachable from anywhere and helped where wanted', 'People can do their daily work from a phone, and administrators can switch on assisted features (summaries, drafts, suggestions) for the workspace.', 'Daily work possible at 360 px width; assisted features off until an administrator enables them.'],
   ['BR-09', 'Continuity with the close-out programme', 'Existing close-out data and the daily checklist workflow carry over without loss.', 'All legacy tasks, subtasks, owners and dates imported (delivered).'],
 ];
 
@@ -32,7 +33,7 @@ const kpis = [
   ['Weekly active ratio', 'Weekly active members ÷ total members in active workspaces', 'Not yet measured', '≥ 60%'],
   ['Workspace retention', 'Workspaces still active 90 days after creation', 'Not yet measured', '≥ 80%'],
   ['Task throughput', 'Tasks completed per active member per week', 'Not yet measured', 'Rising over time'],
-  ['Responsiveness', 'p95 API latency for task and board requests', 'Median 3–110 ms at 20,000 tasks (single instance, local database)', '< 300 ms p95 in production'],
+  ['Responsiveness', 'p95 API latency for task and board requests', '28–114 ms per page of tasks at 20,000 tasks (single instance, local database)', '< 300 ms p95 in production'],
   ['Availability', 'Monthly uptime of the hosted service', 'Not yet measured', '≥ 99.5%'],
   ['Accessibility', 'Serious or critical automated findings on main screens', '0 (light and dark themes)', '0 on every change'],
   ['Satisfaction', 'Net Promoter Score from in-app survey', 'Not yet measured', '≥ 40'],
@@ -62,9 +63,15 @@ const permissionRows = [
   ['Create and edit tasks, comment, attach files', 0, 1, 1, 1],
   ['Plan sprints, create projects and labels', 0, 1, 1, 1],
   ['Delete tasks they created', 0, 1, 1, 1],
+  ['Delete a comment they wrote', 0, 1, 1, 1],
   ['Delete any task or comment', 0, 0, 1, 1],
+  ['Remove a file they uploaded', 0, 1, 1, 1],
+  ['Remove anyone else\'s file', 0, 0, 1, 1],
+  ['Leave a workspace (the last Owner cannot)', 1, 1, 1, 1],
   ['Project settings, statuses, custom fields, archive and delete projects', 0, 0, 1, 1],
-  ['Invite and remove members, change roles, create password reset links', 0, 0, 1, 1],
+  ['Invite members, remove members who are not Owners, change roles, create password reset links', 0, 0, 1, 1],
+  ['Remove an Owner', 0, 0, 0, 1],
+  ['See member email addresses', 0, 0, 1, 1],
   ['Rename workspace', 0, 0, 1, 1],
   ['Manage owners and delete the workspace', 0, 0, 0, 1],
 ];
@@ -110,23 +117,25 @@ const modules = [
       ['12', 'Account security page: list active sessions and devices, revoke any, view sign-in history.', 'C', 'N', 'Revoked session fails on its next request.'],
       ['13', 'Email verification for new accounts and account lockout after repeated failures.', 'S', 'N', 'Unverified accounts cannot accept invitations.'],
       ['14', 'SCIM provisioning and deprovisioning from identity providers.', 'C', 'N', 'Deactivated user loses access within 5 minutes.'],
+      ['15', 'Password policy set by the workspace: minimum length (8 today; 12 required to meet OWASP ASVS 4.0.3), refusal of common and breached passwords, and optional expiry.', 'S', 'N', 'A password on the common or breached list is refused with a clear message; the minimum length can be raised but never below 8.'],
     ],
   },
   {
     code: 'WSP', name: 'Workspaces, members and invitations',
     goal: 'A workspace is the security and billing boundary. Admins control who joins and what they can do.',
     rows: [
-      ['01', 'A user can belong to several workspaces and switch between them; workspaces are fully isolated.', 'M', 'D', 'Resources in other workspaces return 404.'],
+      ['01', 'A user can belong to several workspaces and switch between them; workspaces are fully isolated. Any signed-in user may create a new workspace and becomes its Owner; sign-up for a first account still needs an invitation once the system has an owner.', 'M', 'D', 'Resources in other workspaces return 404.'],
       ['02', 'Four roles (Owner, Admin, Member, Viewer) enforced on every request (see section 4.2).', 'M', 'D', 'Each permission in the matrix verified by automated tests.'],
       ['03', 'Invite by email: single-use link bound to the invited address, role chosen, valid 14 days, emailed automatically when email is configured, otherwise shown once to the admin.', 'M', 'D', 'Link works once; another account cannot use it.'],
       ['04', 'Accept an invitation as a new or an existing account.', 'M', 'D', 'Existing account sees a pending-invite prompt.'],
       ['05', 'Placeholder members: imported names can be claimed by an invitation so history stays attached to the real person.', 'S', 'D', 'Tasks of the placeholder move to the new account.'],
-      ['06', 'Change a member\'s role, remove a member (their tasks become unassigned), or leave; a workspace always keeps at least one owner.', 'M', 'D', 'Demoting or removing the last owner is refused.'],
-      ['07', 'Rename and delete a workspace; deletion is owner-only and needs the name typed.', 'M', 'D', 'Deletion without the exact name is refused.'],
+      ['06', 'Change a member\'s role, remove a member (their tasks become unassigned), or leave. Admins can remove members who are not Owners; only an Owner can remove an Owner; any member can leave; a workspace always keeps at least one Owner.', 'M', 'D', 'Demoting or removing the last owner is refused.'],
+      ['07', 'Rename and delete a workspace; deletion is owner-only and needs the name typed. Today deletion is immediate and permanent. Required: access ends at once, the workspace can be restored for 14 days, then it is purged (rule BRL-24).', 'M', 'P', 'Deletion without the exact name is refused; a deleted workspace can be restored within 14 days.'],
       ['08', 'Guests: external collaborators restricted to chosen projects, with their own seat type.', 'S', 'N', 'A guest cannot see any project they were not added to.'],
       ['09', 'Private projects and per-project membership and roles.', 'S', 'N', 'Non-members cannot find a private project, even by search.'],
       ['10', 'Custom roles built from a permission list.', 'C', 'N', 'Custom role limits match its permission set.'],
-      ['11', 'Workspace settings: time zone, working days, default project template, branding.', 'C', 'N', 'Dates and reminders honour the workspace time zone.'],
+      ['11', 'Workspace time zone. A due time is a clock time read in the workspace time zone; reminders, scheduled automations and scheduled reports run in it.', 'M', 'N', 'A task due at 17:00 is due at 17:00 in the workspace zone for every viewer; scheduled items fire at the zone\'s local time.'],
+      ['12', 'Other workspace settings: working days, default project template, branding.', 'C', 'N', 'Settings apply to new projects and to emails and exports.'],
     ],
   },
   {
@@ -157,12 +166,12 @@ const modules = [
       ['07', 'Deletion rules: members delete tasks they created, admins delete any; subtasks, comments and files go with the task.', 'M', 'D', 'A member cannot delete another person\'s task.'],
       ['08', 'Edit-conflict detection: if someone else changed the same title or description, the editor chooses to keep theirs or overwrite.', 'S', 'D', 'Different fields never conflict; the base is captured when editing starts.'],
       ['09', 'History: every change records who, what and before/after values, shown on the task and in feeds.', 'M', 'D', 'Field changes appear in order with names, not ids.'],
-      ['10', 'Multiple assignees per task.', 'S', 'N', 'All assignees are notified and see the task in My Tasks.'],
+      ['10', 'Multiple assignees per task. Every assignee must be a workspace member; every assignee is notified; the "assigned to me" filter, My Tasks, workload and the API all use the full list. A migration copies each existing single assignee into the list, and the old column is kept read-only for one version before removal.', 'S', 'N', 'All assignees are notified and see the task in My Tasks; existing tasks keep their assignee after migration.'],
       ['11', 'Task types (task, bug, story, epic) with type-specific fields and workflows.', 'S', 'N', 'Type can change the available fields and statuses.'],
-      ['12', 'Epics and subtasks nested several levels deep, with progress added up to the parent.', 'S', 'N', 'Parent shows aggregate progress of all descendants.'],
+      ['12', 'Epics and subtasks nested up to 5 levels deep. Progress on a parent counts Done descendants as a share of all descendants; estimates and story points are the sum of the descendants.', 'S', 'N', 'Parent shows aggregate progress of all descendants; a sixth level is refused.'],
       ['13', 'Duplicate a task; save and apply task templates.', 'S', 'N', 'Duplicate copies fields, labels and subtasks.'],
       ['14', 'Move or copy a task to another project, mapping statuses and fields.', 'S', 'N', 'Numbering and history follow the move.'],
-      ['15', 'Trash with 30-day restore and undo for destructive actions.', 'S', 'N', 'A deleted task can be restored with its comments and files.'],
+      ['15', 'Trash (soft delete) with 30-day restore and undo. Today deleting a task is permanent and removes its subtasks, comments, files and relations; with trash they are hidden together and come back together, and are purged after 30 days.', 'S', 'N', 'A deleted task can be restored with its comments and files within 30 days.'],
       ['16', 'Rich-text editor with slash commands and task mentions.', 'C', 'N', 'Typing # inserts a link to another task.'],
     ],
   },
@@ -209,6 +218,7 @@ const modules = [
       ['10', 'Workload view: capacity versus assigned effort per person per week.', 'S', 'N', 'Overloaded people are flagged.'],
       ['11', 'Gantt extras: critical path and baselines.', 'C', 'N', 'Baseline comparison visible on bars.'],
       ['12', 'Per-user view preferences (density, columns) and read-only shareable view links.', 'C', 'N', 'A shared link shows data without sign-in only if enabled by an admin.'],
+      ['13', 'Move menu: pressing M on a focused board card or timeline bar opens a menu to pick the new column or date, as an alternative to Alt+Arrow keys, which some browsers use for back and forward.', 'S', 'N', 'Every move that Alt+Arrow performs can be done from the menu; no keyboard move depends on browser navigation keys.'],
     ],
   },
   {
@@ -236,7 +246,7 @@ const modules = [
       ['03', 'Group by status, assignee, priority, label or none; sort by key, title, priority, due, status, created or updated; ascending or descending.', 'M', 'D', 'Choices persist per project.'],
       ['04', 'Saved views store the tab, filters, grouping and sort; private or shared; owners and admins can delete.', 'S', 'D', 'Applying a view restores its filters exactly.'],
       ['05', 'Command palette (Ctrl or Cmd + K) searches tasks across all projects and runs navigation and actions.', 'S', 'D', 'Wildcard characters are treated literally.'],
-      ['06', 'Workspace-wide full-text search across tasks, comments, files and people with ranking and highlights.', 'S', 'N', 'Search returns relevant results in under 200 ms at 100,000 tasks.'],
+      ['06', 'Workspace-wide full-text search with ranking and highlights. Today a search box matches task titles and keys across projects; this adds comments, files and people.', 'S', 'N', 'Search returns relevant results in under 200 ms at 20,000 tasks.'],
       ['07', 'Advanced query language, for example "assignee = me AND due < today".', 'S', 'N', 'Invalid queries explain what is wrong.'],
       ['08', 'Filters on custom fields and dates; OR conditions and nested groups.', 'S', 'N', 'Saved views can use OR groups.'],
       ['09', 'Subscribe to a filter by email or in-app digest.', 'C', 'N', 'Digest lists only new matches.'],
@@ -275,7 +285,7 @@ const modules = [
     rows: [
       ['01', 'Attach files by drag and drop or picker: up to 10 MB each, 25 per task, with a per-workspace storage quota.', 'M', 'D', 'Over-limit uploads are refused with a clear message.'],
       ['02', 'Files download by default; only PNG, JPEG, GIF, WebP and PDF can display inline; SVG and HTML never do; every file is served sandboxed with content sniffing disabled.', 'M', 'D', 'An uploaded script file cannot execute in the application origin.'],
-      ['03', 'Uploaders and admins remove files; uploads and removals appear in history.', 'S', 'D', 'Viewers can download but not upload or delete.'],
+      ['03', 'The person who uploaded a file, or an Admin or Owner, can remove it; uploads and removals appear in history.', 'S', 'D', 'Viewers can download but not upload or delete.'],
       ['04', 'Add named links to external documents (http and https only).', 'S', 'D', 'Other schemes are rejected.'],
       ['05', 'Optional S3-compatible object storage, larger files and malware scanning.', 'S', 'N', 'Files above 10 MB upload with resumable chunks.'],
       ['06', 'Preview Office documents and PDFs in the panel; file versions.', 'C', 'N', 'Uploading the same name offers a new version.'],
@@ -298,9 +308,9 @@ const modules = [
     code: 'IMP', name: 'Import and export',
     goal: 'Data flows in easily and is never trapped.',
     rows: [
-      ['01', 'Excel export per project: tasks, summary, subtasks, sprint, points, repeat and custom fields.', 'M', 'D', 'Export opens in Excel with one row per task.'],
+      ['01', 'Excel export per project: tasks, summary, subtasks, sprint, points, repeat and custom fields. The workbook is produced in the browser from the loaded tasks, so it has no server endpoint.', 'M', 'D', 'Export opens in Excel with one row per task.'],
       ['02', 'One-time import of the original close-out data into a project; people become claimable placeholders.', 'M', 'D', 'Statuses, numbers, dates, notes and subtasks all carried over.'],
-      ['03', 'CSV import with column mapping, preview and dry run.', 'M', 'N', 'An export re-imports to the same project without loss.'],
+      ['03', 'CSV import with column mapping, preview and dry run. Export is offered as Excel and as CSV; the CSV export uses the exact columns the import reads.', 'M', 'N', 'A CSV export re-imports to the same project without loss.'],
       ['04', 'Import from other work-management tools (for example exported JSON or CSV files) with field and status mapping.', 'S', 'N', 'A 1,000-task project imports in under 15 minutes.'],
       ['05', 'Full workspace export (JSON and CSV archive) and member data deletion.', 'S', 'N', 'Archive contains every task, comment and file.'],
       ['06', 'Calendar feed (iCal) of a person\'s tasks.', 'C', 'N', 'Subscribed calendar shows due dates.'],
@@ -374,6 +384,17 @@ const modules = [
     ],
   },
   {
+    code: 'MOB', name: 'Mobile experience',
+    goal: 'Daily work must be possible from a phone. These requirements add to the responsive layout that is already built.',
+    rows: [
+      ['01', 'The web app is installable (manifest, icons, offline shell) and every main screen works at 360 px width.', 'S', 'P', 'Install prompt works on current Chrome and Safari; no screen needs sideways scrolling at 360 px (verified today for the main screens).'],
+      ['02', 'My Tasks, Inbox, task panel, comments and quick add work with touch targets of at least 44 px.', 'S', 'N', 'Each action can be done one-handed with no target smaller than 44 px.'],
+      ['03', 'Push notifications for assignments, mentions and due reminders, with a setting per type.', 'S', 'N', 'A push arrives within 1 minute of the event and can be switched off per type.'],
+      ['04', 'Read access to recently viewed projects offline, with comments and status changes queued and synced when back online.', 'C', 'N', 'Changes made offline appear on the server once, in order, after reconnecting.'],
+      ['05', 'A native application is decided after the installable app has been tested with users.', 'C', 'N', 'A written decision exists with test results.'],
+    ],
+  },
+  {
     code: 'BRN', name: 'Brand and platform housekeeping',
     goal: 'Make the product consistent with its new name.',
     rows: [
@@ -421,7 +442,7 @@ const apiPrinciples = [
 
 const entities = [
   'User', 'Session', 'Workspace', 'Member (role)', 'Invite', 'Password reset', 'Project', 'Status', 'Label', 'Custom field', 'Sprint', 'Task',
-  'Task label', 'Field value', 'Relation', 'Comment', 'Link', 'Attachment', 'Watcher', 'Activity', 'Notification', 'Saved view',
+  'Task label', 'Field value', 'Legacy import', 'Relation', 'Comment', 'Link', 'Attachment', 'Watcher', 'Activity', 'Notification', 'Saved view',
 ];
 
 /* ---------- UX ---------- */
@@ -490,7 +511,7 @@ const dependencies = [
 
 const openQuestions = [
   'Commercial model: hosted subscription, self-hosted licence, or both? This drives billing, plan limits and support scope (FR-ADM-06).',
-  'Primary audience: internal use for the Zenith programme first, or a commercial product from the start?',
+  'Primary audience: internal use for the close-out programme first, or a commercial product from the start?',
   'Compliance regimes in scope (for example GDPR, Nigeria NDPA, SOC 2) and required data-residency options.',
   'Mobile approach: installable web app first, or native apps?',
   'Integration priorities: which chat, code and calendar tools matter most to the first customers?',
@@ -500,7 +521,7 @@ const openQuestions = [
 const shortcuts = [
   ['N', 'Create a task'], ['/', 'Focus search'], ['Ctrl or Cmd + K', 'Open the command palette'], ['[', 'Collapse or expand the sidebar'],
   ['?', 'Show shortcuts'], ['Esc', 'Close dialogs, menus and the task panel'], ['Ctrl + Enter', 'Save a form, send a comment'],
-  ['Alt + Left or Right', 'Move a board card to the neighbouring column; move a timeline bar by one day'], ['Alt + Shift + Left or Right', 'Change the end date of a timeline bar by one day'],
+  ['Alt + Left or Right', 'Move a board card to the neighbouring column; move a timeline bar by one day (some browsers also use these keys for back and forward; see FR-VWS-13)'], ['Alt + Shift + Left or Right', 'Change the end date of a timeline bar by one day'],
 ];
 
 const glossary = [

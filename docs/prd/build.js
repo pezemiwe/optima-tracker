@@ -107,21 +107,38 @@ const dataDictionary = (() => {
     }
     for (const m of sql.matchAll(/ALTER TABLE (\w+) ADD COLUMN (\w+) ((?:double precision|timestamptz|[a-z]+))(.*);/gi)) tables.get(m[1])?.push([m[2], m[3], m[4].trim()]);
   }
+  const sv = tables.get('saved_views'); const last = [...fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n').match(/saved_views_view_check CHECK \((view IN \([^)]*\))\)/g);
+  if (sv && last) { const col = sv.find((c) => c[0] === 'view'); if (col) col[2] = last[last.length - 1].replace('saved_views_view_check CHECK (', '').replace(/\)$/, ''); }
   return tables;
 })();
 const shortRule = (r) => r.replace(/DEFAULT gen_random_uuid\(\)/, '').replace(/REFERENCES (\w+)\(\w+\)( ON DELETE (CASCADE|SET NULL))?/, (a, t, x, d) => `→ ${t}${d ? ` (${d.toLowerCase()})` : ''}`).replace(/DEFAULT now\(\)/, 'default now').replace(/\s+/g, ' ').trim();
 const ddHtml = [...dataDictionary].map(([name, cols]) => `<div class="dd"><h4><code>${esc(name)}</code></h4><table class="dd-t"><tbody>${cols.map((c) => `<tr><td><b>${esc(c[0])}</b></td><td>${esc(c[1])}</td><td>${esc(shortRule(c[2]))}</td></tr>`).join('')}</tbody></table></div>`).join('');
 
+const accessMap = {
+  'GET /auth/status': 'Anyone', 'GET /invites/:token': 'Anyone with the link', 'POST /auth/register': 'Anyone (first account, or with an invitation)', 'POST /auth/login': 'Anyone', 'POST /auth/forgot': 'Anyone',
+  'GET /auth/reset/:token': 'Anyone with the link', 'POST /auth/reset': 'Anyone with the link', 'POST /auth/logout': 'Signed in', 'GET /auth/me': 'Signed in', 'PATCH /auth/me': 'Signed in', 'POST /auth/password': 'Signed in',
+  'POST /invites/:token/accept': 'Signed in, as the invited address',
+  'POST /workspaces': 'Signed in (becomes Owner)', 'GET /workspaces/:wid': 'Viewer+', 'PATCH /workspaces/:wid': 'Admin+', 'DELETE /workspaces/:wid': 'Owner',
+  'GET /workspaces/:wid/rev': 'Viewer+', 'GET /workspaces/:wid/members': 'Viewer+ (emails shown to Admin+ only)', 'PATCH /workspaces/:wid/members/:uid': 'Admin+',
+  'DELETE /workspaces/:wid/members/:uid': 'Admin+ for others (only Owner removes an Owner); anyone for themselves', 'POST /workspaces/:wid/members/:uid/reset-link': 'Admin+',
+  'GET /workspaces/:wid/invites': 'Admin+', 'POST /workspaces/:wid/invites': 'Admin+', 'DELETE /workspaces/:wid/invites/:id': 'Admin+',
+  'GET /workspaces/:wid/activity': 'Viewer+', 'GET /workspaces/:wid/overview': 'Viewer+', 'GET /workspaces/:wid/search': 'Viewer+',
+  'DELETE /comments/:cid': 'Author (Member+) or Admin+', 'PATCH /comments/:cid': 'Author (Member+)', 'DELETE /links/:lid': 'Member+ (creator or Admin+)',
+  'DELETE /views/:id': 'Owner of the view, or Admin+', 'GET /attachments/:id': 'Viewer+', 'DELETE /attachments/:id': 'Uploader (Member+) or Admin+', 'DELETE /relations/:id': 'Member+',
+  'GET /sprints/:sid/burndown': 'Viewer+', 'PATCH /fields/:fid': 'Admin+', 'DELETE /fields/:fid': 'Admin+', 'DELETE /tasks/:tid': 'Member+ for own tasks; Admin+ for any',
+  'POST /projects/:pid/tasks/bulk': 'Member+ (Member+ deletes only own tasks; Admin+ any)',
+};
 const apiRoutes = (() => {
   const dir = path.join(ROOT, 'server', 'routes'); const out = [];
-  const rank = { viewer: 'Viewer', member: 'Member', admin: 'Admin', owner: 'Owner' };
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+  const rank = { viewer: 'Viewer+', member: 'Member+', admin: 'Admin+', owner: 'Owner' };
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort()) {
     const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n');
     lines.forEach((l, i) => {
       const m = /router\.(get|post|put|patch|delete)\('([^']+)'/.exec(l); if (!m) return;
-      const block = lines.slice(i, i + 12).join('\n'); const r = /'(viewer|member|admin|owner)'/.exec(block);
-      const open = /^\/(auth\/(status|register|login|forgot|reset)|invites\/:token(?!\/accept))/.test(m[2]) || m[2] === '/auth/reset/:token';
-      out.push([f.replace('.js', ''), m[1].toUpperCase(), `/api${m[2]}`, open ? 'None' : (r ? `${rank[r[1]]}+` : 'Signed in')]);
+      const key = `${m[1].toUpperCase()} ${m[2]}`;
+      let needs = accessMap[key];
+      if (!needs) { const next = lines.slice(i, i + 12).join('\n'); const r = /'(viewer|member|admin|owner)'/.exec(next); needs = r ? rank[r[1]] : 'CHECK'; }
+      out.push([f.replace('.js', ''), m[1].toUpperCase(), `/api${m[2]}`, needs]);
     });
   }
   return out;
@@ -142,13 +159,14 @@ sections.push(`<section>${h1('Executive summary')}
 <div class="cards">
   <div class="card"><b>${C.modules.length}</b><span>capability modules</span></div>
   <div class="card"><b>${total}</b><span>numbered requirements</span></div>
-  <div class="card ok"><b>${delivered}</b><span>already built (${pct(delivered)}%)</span></div>
-  <div class="card"><b>${planned + partial}</b><span>still to build</span></div>
+  <div class="card ok"><b>${delivered}</b><span>built (${pct(delivered)}%)</span></div>
+  <div class="card"><b>${partial}</b><span>partly built</span></div>
+  <div class="card"><b>${planned}</b><span>planned (${pct(planned)}%)</span></div>
 </div>
 <h3>What exists and what remains</h3>
 ${list([
   `**The foundation is built and verified.** Accounts and roles, workspaces and invitations, projects, tasks with subtasks, dependencies and recurrence, custom fields, six views (list, board, backlog and sprints, timeline, calendar, daily), filters and saved views, comments, mentions, notifications by app and email, file attachments, sprints with burndown, Excel export and a home dashboard.`,
-  `**Quality evidence exists.** 77 automated API and logic tests and 17 browser scenarios run on every change; every main screen passes an accessibility scan in light and dark themes; a 10,000-task project is usable in about 0.3 seconds.`,
+  `**Quality evidence exists.** 77 automated API and logic tests and 17 browser scenarios run on every change; every main screen has no automated accessibility findings in light and dark themes (a manual screen-reader audit is still to do); a 10,000-task project is usable in about 0.3 seconds.`,
   `**What remains** is concentrated in automation, a public API and integrations, import, reporting and time tracking, security controls for large organisations, richer task structure (types, multiple assignees, templates, trash) and assisted features. Each is fully specified in section 6.`,
   `**The application is named Cortex Tracker** in the interface, emails, page titles and package.`,
 ])}
@@ -195,13 +213,13 @@ ${h2('Role model and permission matrix', 'Roles apply per workspace and are enfo
 <p class="note">Planned: guests, private projects, per-project roles and custom roles (FR-WSP-08, 09, 10). When added, a person’s effective permission on a project is the higher of their workspace role and their project role, except for private projects, where only project members have access.</p>
 </section>`);
 /* 5 */
-const deps = [['AUT', 'none', 'Identity comes first'], ['WSP', 'AUT', 'Membership needs accounts'], ['PRJ', 'WSP', 'Projects live in workspaces'], ['TSK', 'PRJ', 'Tasks live in projects'], ['REL', 'TSK', 'Subtasks, relations, recurrence act on tasks'], ['FLD', 'PRJ, TSK', 'Fields belong to projects and hold task values'], ['VWS', 'TSK, FLD', 'Views render tasks and fields'], ['SPR', 'PRJ, TSK', 'Sprints group tasks'], ['SRC', 'TSK, FLD', 'Filters and queries cover fields'], ['COL', 'TSK', 'Comments and activity attach to tasks'], ['NTF', 'COL, TSK', 'Notifications come from task events'], ['FIL', 'TSK', 'Files attach to tasks'], ['TIM', 'TSK', 'Time is logged on tasks'], ['IMP', 'PRJ, TSK, FLD', 'Import creates tasks and values'], ['INT', 'all domain events', 'API and webhooks expose every event'], ['AUTO', 'TSK, FLD, NTF, INT', 'Rules react to events and call actions'], ['RPT', 'TSK, SPR, TIM', 'Reports aggregate tasks, sprints and time'], ['DOC', 'WSP, SRC', 'Pages need workspaces and search'], ['ADM', 'AUT, WSP', 'Policies govern sign-in and membership'], ['AI', 'SRC, COL', 'Assistance reads what search and comments hold'], ['BRN', 'none', 'Naming is independent']];
+const deps = [['FND', 'none', 'Foundations built first: event log (every change recorded as an event), workspace time zone, central permission checks, background job queue, audit log writer'], ['AUT', 'none', 'Identity comes first'], ['WSP', 'AUT, FND', 'Membership needs accounts; time zone is a workspace setting'], ['PRJ', 'WSP', 'Projects live in workspaces'], ['TSK', 'PRJ', 'Tasks live in projects'], ['REL', 'TSK', 'Subtasks, relations, recurrence act on tasks'], ['FLD', 'PRJ, TSK', 'Fields belong to projects and hold task values'], ['VWS', 'TSK, FLD', 'Views render tasks and fields; workload view also needs TIM'], ['SPR', 'PRJ, TSK', 'Sprints group tasks; sprint capacity also needs TIM'], ['SRC', 'TSK, FLD', 'Filters and queries cover fields'], ['COL', 'TSK', 'Comments and activity attach to tasks'], ['NTF', 'COL, TSK, FND', 'Notifications come from events; reminders need the time zone'], ['FIL', 'TSK', 'Files attach to tasks'], ['TIM', 'TSK, WSP', 'Time is logged on tasks; capacity uses workspace settings'], ['IMP', 'PRJ, TSK, FLD', 'Import creates tasks and values'], ['INT', 'FND', 'The API and webhooks expose the event log'], ['AUTO', 'TSK, FLD, NTF, INT, FND', 'Rules react to events, run on the job queue and use the time zone for schedules'], ['RPT', 'TSK, SPR, TIM', 'Reports aggregate tasks, sprints and time; time widgets wait for TIM'], ['DOC', 'WSP, SRC', 'Pages need workspaces and search'], ['ADM', 'AUT, WSP, FND', 'Policies govern sign-in and membership; the audit log writer takes events from every module, so each module writes audit events as it is built'], ['AI', 'SRC, COL', 'Assistance reads what search and comments hold'], ['MOB', 'VWS, NTF', 'Installable app, push and offline need the views and notifications'], ['BRN', 'none', 'Naming is independent']];
 sections.push(`<section>${h1('Product scope and build order')}
 ${h2('Scope')}
 <div class="two"><div><h3>In scope</h3>${list(C.inScope)}</div><div><h3>Out of scope</h3>${list(C.outScope)}</div></div>
 ${h2('Module dependency map', 'A module can be built once the modules it depends on exist. Within a module, build Must requirements first, then Should, then Could.')}
-${table(['Module', 'Build after', 'Why'], deps.map((d) => [`<code>${d[0]}</code> ${esc(C.modules.find((m) => m.code === d[0])?.name || '')}`, esc(d[1]), esc(d[2])]), 'compact', ['38%', '24%', '38%'])}
-<p class="note">Priorities: <b>Must</b> is required for the product to be useful; <b>Should</b> is important but not blocking; <b>Could</b> is valuable if capacity allows; <b>Won't</b> is excluded from this horizon.</p>
+${table(['Module', 'Build after', 'Why'], deps.map((d) => [`<code>${d[0]}</code> ${esc(d[0] === 'FND' ? 'Foundations' : (C.modules.find((m) => m.code === d[0])?.name || ''))}`, esc(d[1]), esc(d[2])]), 'compact', ['38%', '24%', '38%'])}
+<p class="note">Priorities: <b>Must</b> is required for the product to be useful; <b>Should</b> is important but not blocking; <b>Could</b> is valuable if capacity allows; <b>Won't</b> is reserved for items deliberately left out of the current plan (none are listed today).</p>
 </section>`);
 /* 6 */
 const moduleSections = () => C.modules.map((m) => {
@@ -210,9 +228,8 @@ const moduleSections = () => C.modules.map((m) => {
   return `<div class="module">${h2(m.name, m.goal)}<p class="meta">Prefix <code>FR-${m.code}</code> · ${mDel} of ${mTotal} built</p>${table(['ID', 'Requirement', 'Priority', 'Status', 'Acceptance criteria'], rows, 'req', ['12%', '42%', '8%', '10%', '28%'])}${detailHtml(m.code)}</div>`;
 }).join('');
 sections.push(`<section>${h1('Functional requirements')}
-<p>Each requirement has an identifier, a priority (Must, Should, Could, Won't), a status (Built, Partial, Planned) and an acceptance criterion a tester can verify. "Built" means present and verified in the current product. Modules not yet built carry a detailed specification after their table; mobile requirements follow the last module.</p>
+<p>Each requirement has an identifier, a priority (Must, Should, Could, Won't), a status (Built, Partial, Planned) and an acceptance criterion a tester can verify. "Built" means present and verified in the current product. Modules not yet built carry a detailed specification after their table.</p>
 ${moduleSections()}
-<div class="module">${h2('Mobile experience', 'Daily work must be possible from a phone. Requirements are in addition to the responsive behaviour already built.')}${detailHtml('MOB').replace(/<h3>Detailed specification: [^<]*<\/h3><p>[^<]*<\/p>/, '')}</div>
 </section>`);
 /* 7 */
 sections.push(`<section>${h1('Business rules and behaviour')}
@@ -222,7 +239,10 @@ ${table(['ID', 'Rule', 'Enforced'], C_SPEC.businessRules.map((r) => [`<code>${r[
 ${h2('State machines')}
 ${C_SPEC.stateMachines.map((s) => `<h3>${esc(s.name)}</h3><p class="small">${esc(s.note)}</p>${table(['From', 'Event', 'To', 'Rule'], s.rows.map((r) => r.map((c) => esc(c))), 'compact', ['16%', '24%', '22%', '38%'])}`).join('')}
 ${h2('Notification rules', 'No one is notified of their own action. In-app notifications are immediate; email is batched into one digest per person after two minutes and skipped when the person has switched email off.')}
-${table(['Event', 'Recipients', 'In app', 'Email'], C_SPEC.notificationRules.map((r) => r.map((c) => esc(c))), 'compact', ['34%', '34%', '14%', '18%'])}
+${table(['Event', 'Recipients', 'In app', 'Email'], C_SPEC.notificationRules.map((r) => r.map((c) => esc(c))), 'compact', ['28%', '24%', '28%', '20%'])}
+<p class="meta"><b>Notification types</b></p>
+${table(['Type', 'Meaning', 'State'], [['assigned', 'You were given a task', 'Built'], ['mentioned', 'You were mentioned', 'Built'], ['comment', 'A comment on a task you watch', 'Built'], ['status', 'A status change on a task you watch', 'Built'], ['invite', 'An invitation was sent to you, or the person you invited accepted', 'Built'], ['due', 'A task became due or overdue (email and push)', 'Planned'], ['automation_failed', 'An automation rule failed', 'Planned'], ['report', 'A scheduled report is ready', 'Planned']], 'compact', ['22%', '58%', '20%'])}
+<p class="small">Adding a type needs a migration that extends the allowed values of the type column.</p>
 ${h2('Interface conventions')}
 ${list(C.apiPrinciples)}
 </section>`);
@@ -232,7 +252,7 @@ sections.push(`<section>${h1('Non-functional requirements')}
 ${table(['Area', 'Requirement', 'Evidence today', 'State'], C.nfrs.map((n) => [`<b>${esc(n[0])}</b>`, esc(n[1]), esc(n[2]), chip(n[3], /Verified$/.test(n[3]) && !/Partly/.test(n[3]) ? 'st-d' : /Partly/.test(n[3]) ? 'st-p' : 'st-n')]), 'compact', ['13%', '33%', '38%', '16%'])}
 </section>`);
 /* 9 */
-const apiHtml = Object.entries(apiGroups).map(([k, label]) => { const rows = apiRoutes.filter((r) => r[0] === k); return rows.length ? `<h3>${esc(label)}</h3>${table(['Method', 'Path', 'Needs'], rows.map((r) => [`<code>${r[1]}</code>`, `<code>${esc(r[2])}</code>`, esc(r[3])]), 'compact api', ['12%', '66%', '22%'])}` : ''; }).join('');
+const apiHtml = Object.entries(apiGroups).map(([k, label]) => { const rows = apiRoutes.filter((r) => r[0] === k); return rows.length ? `<h3>${esc(label)}</h3>${table(['Method', 'Path', 'Who can call it'], rows.map((r) => [`<code>${r[1]}</code>`, `<code>${esc(r[2])}</code>`, esc(r[3])]), 'compact api', ['10%', '50%', '40%'])}` : ''; }).join('');
 sections.push(`<section>${h1('Architecture, data and API')}
 ${h2('System context', 'Solid boxes exist today; dashed boxes are planned.')}
 ${architectureSvg}
@@ -245,7 +265,7 @@ ${h2('Data dictionary', `Generated from the database migrations, so it matches t
 <div class="dd-grid">${ddHtml}</div>
 ${h2('Tables to add', 'Needed by the modules not yet built. Names and columns are the starting design; keep migrations forward-only.')}
 ${table(['Table', 'Purpose', 'Key columns'], C_SPEC.plannedTables.map((r) => [`<code>${esc(r[0])}</code>`, esc(r[1]), esc(r[2])]), 'compact', ['24%', '24%', '52%'])}
-${h2('API reference', `The ${apiRoutes.length} endpoints in the current product, read from the code. "Needs" is the lowest workspace role allowed; write endpoints also require a same-origin JSON request. Unknown or forbidden resources return 404.`)}
+${h2('API reference', `The ${apiRoutes.length} endpoints in the current product, read from the code. "Who can call it" gives the lowest workspace role (Viewer+ means any member), with the exceptions in words; write endpoints also require a same-origin JSON request. Unknown or forbidden resources return 404.`)}
 ${apiHtml}
 </section>`);
 /* 10 */
@@ -253,7 +273,7 @@ sections.push(`<section>${h1('User experience')}
 ${h2('Principles')}
 ${table(['Principle', 'In practice'], C.uxPrinciples.map((p) => [`<b>${esc(p[0])}</b>`, esc(p[1])]), 'compact', ['22%', '78%'])}
 ${h2('Screen inventory', 'Every screen must design and test the listed states in addition to its normal state.')}
-${table(['Screen', 'Route', 'Purpose and main elements', 'States to design'], C_SPEC.screens.map((r) => [`<b>${esc(r[0])}</b>`, `<code>${esc(r[1])}</code>`, esc(r[2]), esc(r[3])]), 'compact', ['15%', '20%', '40%', '25%'])}
+${table(['Screen', 'Route', 'Purpose and main elements', 'States to design'], C_SPEC.screens.map((r) => [`<b>${esc(r[0])}</b>`, `<code>${esc(r[1])}</code>`, esc(r[2]), esc(r[3])]), 'compact', ['14%', '24%', '38%', '24%'])}
 ${h2('Interface standards')}
 ${list(C_SPEC.uiStandards)}
 ${h2('Key user journeys')}
@@ -264,7 +284,7 @@ sections.push(`<section>${h1('Quality and acceptance')}
 ${h2('Test strategy')}
 ${table(['Layer', 'What it covers', 'When'], C.qa.map((q) => [`<b>${esc(q[0])}</b>`, esc(q[1]), esc(q[2])]), 'compact', ['20%', '60%', '20%'])}
 ${h2('Acceptance scenarios', 'End-to-end scenarios that must pass. Scenarios marked "Planned" apply when their module is built.')}
-${table(['ID', 'Scenario', 'Expected result'], C_SPEC.testScenarios.map((r) => [`<code>${r[0]}</code>`, esc(r[1]), esc(r[2])]), 'compact', ['8%', '56%', '36%'])}
+${table(['ID', 'Scenario', 'Expected result'], [...C_SPEC.testScenarios].sort((a, c) => a[0].localeCompare(c[0])).map((r) => [`<code>${r[0]}</code>`, esc(r[1]), esc(r[2])]), 'compact', ['8%', '56%', '36%'])}
 ${h2('Definition of done')}
 ${list(C.dod)}
 </section>`);
@@ -286,8 +306,8 @@ const modRows = C.modules.map((m) => {
 }).join('');
 const trace = [
   ['BR-01', 'TSK, PRJ, VWS, RPT, TIM'], ['BR-02', 'TSK, REL, FLD, VWS, SPR, COL, NTF, AUTO, INT, RPT, DOC, TIM'], ['BR-03', 'VWS, SRC, TSK, section 8 (performance and usability)'],
-  ['BR-04', 'AUT, WSP, ADM, section 8 (security)'], ['BR-05', 'Section 8 (maintainability), section 9 (single service and database)'], ['BR-06', 'Section 8 (accessibility), section 10 (interface standards)'],
-  ['BR-07', 'IMP'], ['BR-08', 'INT, AUTO, NTF'], ['BR-09', 'IMP-02, VWS-06'],
+  ['BR-04', 'AUT, WSP, ADM, section 8 (security), section 7 (rules BRL-23 to BRL-26)'], ['BR-05', 'Section 8 (maintainability), section 9 (single service and database)'], ['BR-06', 'Section 8 (accessibility), section 10 (interface standards)'],
+  ['BR-07', 'IMP'], ['BR-08', 'INT, AUTO, NTF, IMP'], ['BR-09', 'IMP-02, VWS-06, BRN (naming supports every business requirement)'], ['BR-10', 'MOB, AI'],
 ];
 sections.push(`<section>${h1('Requirement status summary', { appendix: true, letter: 'A' })}
 <p>${total} requirements across ${C.modules.length} modules: <b>${delivered} built</b> (${pct(delivered)}%), <b>${partial} partial</b>, <b>${planned} planned</b> (${pct(planned)}%).</p>
@@ -299,7 +319,46 @@ ${h1('Keyboard shortcuts', { appendix: true, letter: 'C' })}
 ${table(['Keys', 'Action'], C.shortcuts.map((s) => [`<code>${esc(s[0])}</code>`, esc(s[1])]), 'compact', ['30%', '70%'])}
 ${h1('Glossary', { appendix: true, letter: 'D' })}
 ${table(['Term', 'Meaning'], C.glossary.map((g) => [`<b>${esc(g[0])}</b>`, esc(g[1])]), 'compact', ['22%', '78%'])}
+
 </section>`);
+
+
+const resolutions = [
+  ['INC-01', 'Applied', 'Matrix and FR-WSP-06 now say Admins remove non-owners, only Owners remove Owners, anyone can leave. This matches the code; the earlier API table was wrong.'],
+  ['INC-02', 'Applied', 'FR-FIL-03 and the matrix: uploader or Admin+ may remove a file.'],
+  ['INC-03', 'Applied', 'API table lists a real minimum role for every endpoint, read against the code. New rule BRL-23 requires a workspace-membership check on every workspace endpoint.'],
+  ['INC-04', 'Applied, confirm', 'Any signed-in person may create a workspace and becomes Owner (matches the code). FR-WSP-01 and BRL-23.'],
+  ['INC-05', 'Applied', 'Member list is Viewer+; emails only for Admin+ (matches the code).'],
+  ['INC-06', 'Applied', 'Matrix row for deleting one\'s own comment.'],
+  ['INC-07', 'Applied', 'BRL-17: origin check applies to cookie requests only; token calls skip it. Test T-19.'],
+  ['INC-08', 'Applied', 'Section 6.18 says /api is the application\'s own set and /api/v1 the stable public set. Excel export is made in the browser (FR-IMP-01).'],
+  ['INC-09', 'Applied', 'The data dictionary now reads the final saved-view constraint: all six view types. The table view is added when built.'],
+  ['INC-10', 'Applied', 'Reminders are worked out when the Inbox opens and are not stored; email reminders belong to FR-NTF-07. One list of notification types in section 7.3.'],
+  ['INC-11', 'Applied', 'Invitation notification rows added (recipient, in app, email).'],
+  ['INC-12', 'Applied, confirm', 'FR-WSP-11 is now Must and defines the time zone. BRL-07 says due time is read in the workspace zone. Foundations tier added to the dependency map.'],
+  ['INC-13', 'Applied', 'FR-TSK-10 states the member rule, notification rule, filters and a migration from the single assignee.'],
+  ['INC-14', 'Applied', 'FR-TSK-15 renamed Trash (soft delete); task state machine has a Trashed state; BRL-14 says what is true today. Planned columns replace the invented task_trash table.'],
+  ['INC-15', 'Applied', 'Legacy import added to the entity list (23); audit_log.detail is jsonb; api_tokens has scopes (list); users.email shown as unique when present (from the code). Estimate limit is enforced by the server, as BRL-06 says.'],
+  ['INC-16', 'Applied, confirm', 'One deletion sequence in BRL-24: access ends at once, restore for 14 days, purge, personal data gone within 30 days, backups within 35.'],
+  ['INC-17', 'Applied', 'Planned limits moved into section 7.1 as BRL-25. BRL-26 says every limit is a default that policy may tighten, never loosen.'],
+  ['INC-18', 'Applied, confirm', 'FR-AUT-15 adds a password policy: 8 characters today, 12 to meet OWASP ASVS 4.0.3, common and breached passwords refused.'],
+  ['INC-19', 'Applied', 'Subtasks nest to 5 levels; roll-up rules stated in FR-TSK-12.'],
+  ['INC-20', 'Applied', 'Webhooks use a per-task sequence number; each attempt is signed with its own time; a failing event does not block later ones.'],
+  ['INC-21', 'Applied, confirm', 'FR-VWS-13 adds a Move menu (key M) as an alternative; Alt+Arrow stays until the owner chooses another pair.'],
+  ['INC-22', 'Applied', 'FR-IMP-03: export as Excel and CSV; the CSV export uses the import columns.'],
+  ['INC-23', 'Applied', 'Section 1 now shows built, partly built and planned separately, matching Appendix A.'],
+  ['INC-24', 'Applied', 'Audit log capability is "To build"; the activity feed is named as what exists today; section 6.19 heading corrected.'],
+  ['INC-25', 'Applied', 'Capability list says a title and key search exists; FR-SRC-06 says what it adds.'],
+  ['INC-26', 'Applied', 'Search target is under 200 ms at 20,000 tasks in both places; the baseline is stated as 28 to 114 ms per page.'],
+  ['INC-27', 'Applied', 'Mobile is now module MOB with five numbered requirements, in the count and in Appendix A.'],
+  ['INC-28', 'Applied', 'BR-10 added for mobile and assisted features; trace updated; naming (BRN) is traced to BR-09.'],
+  ['INC-29', 'Applied', 'Dependency map has a Foundations tier and corrected dependencies (workload and sprint capacity wait for time tracking).'],
+  ['INC-30', 'Applied', 'Wording changed to "no automated findings" with the manual audit named as still to do.'],
+  ['INC-31', 'Applied', 'Footer and cover show 2.1.'],
+  ['INC-32', 'Applied', 'Programme references use "close-out programme".'],
+  ['INC-33', 'Partly applied', 'Version dates fixed. Product owner and approver names are left blank because they need real people.'],
+  ['INC-34', 'Applied', 'Wider columns and wrapping for long names; typos fixed; "Won\'t" noted as unused rather than defined without an example.'],
+];
 
 /* ---------- front matter ---------- */
 const frontMatter = `<section class="front">
@@ -309,17 +368,21 @@ ${table(['Item', 'Detail'], [
   ['Product owner', '<span class="blank"></span>'], ['Audience', 'Product owner, sponsors, engineering, design, QA, security and operations'],
 ], 'compact kv', ['26%', '74%'])}
 <h3>Revision history</h3>
-${table(['Version', 'Date', 'Author', 'Change'], [['1.0', '24 November 2026', 'Product', 'First draft'], [C.doc.version, C.doc.date, 'Product', 'Rewritten for developers: capability list, detailed specifications, business rules, data dictionary, API reference, screens and test scenarios.']], 'compact', ['12%', '20%', '18%', '50%'])}
+${table(['Version', 'Date', 'Author', 'Change'], [['1.0', '24 November 2026', 'Product', 'First draft'], ['2.0', '25 November 2026', 'Product', 'Rewritten for developers: capability list, detailed specifications, business rules, data dictionary, API reference, screens and test scenarios.'], [C.doc.version, C.doc.date, 'Product', 'Corrected 34 points from the inconsistency log: permissions and API access, time zone, deletion, limits, counts, mobile requirements and dependencies (Appendix E).']], 'compact', ['12%', '20%', '18%', '50%'])}
 <h3>Approvals</h3>
 ${table(['Role', 'Name', 'Signature', 'Date'], ['Product owner', 'Engineering lead', 'Security lead', 'Sponsor'].map((r) => [r, '<span class="blank"></span>', '<span class="blank"></span>', '<span class="blank"></span>']), 'compact sign', ['25%', '30%', '30%', '15%'])}
 <h3>How to read this document</h3>
 <div class="legend-grid">
   <div><b>Status</b><br>${chip('Built', 'st-d')} in the product now and tested<br>${chip('Partial', 'st-p')} present with a known limitation<br>${chip('Planned', 'st-n')} not built yet</div>
-  <div><b>Priority</b><br><b>Must</b> the product is not useful without it<br><b>Should</b> important, not blocking<br><b>Could</b> valuable if capacity allows<br><b>Won't</b> excluded from this horizon</div>
+  <div><b>Priority</b><br><b>Must</b> the product is not useful without it<br><b>Should</b> important, not blocking<br><b>Could</b> valuable if capacity allows<br><b>Won't</b> left out on purpose (none today)</div>
   <div><b>Where to look</b><br>Capabilities: section 3<br>Requirements: section 6<br>Rules: section 7<br>Data and API: section 9</div>
 </div>
 <p class="note">Basis of this document: requirement statuses reflect the product's source code and automated tests as of ${esc(C.doc.date)}. Targets are proposals for the product owner to confirm.</p>
 </section>`;
+
+sections.push(`<section>${h1('Review log resolutions', { appendix: true, letter: 'E' })}
+<p>How each point in the BRD inconsistency log (34 findings) was handled in version 2.1. "Applied, confirm" means the recommended answer is written in, but it is a decision for the product owner and may change.</p>
+${table(['Ref', 'Outcome', 'What changed'], resolutions.map((r) => [`<code>${r[0]}</code>`, esc(r[1]), esc(r[2])]), 'compact', ['11%', '16%', '73%'])}</section>`);
 
 const tocPlaceholder = '__TOC__';
 const renderToc = (pages) => `<section class="toc"><h1 class="plain">Contents</h1><div class="toc-cols">${toc.map((e) => `<div class="toc-row l${e.level}"><span class="t">${esc(e.text)}</span><span class="dots"></span><span class="p">${pages ? (pages.get(e.text) ?? '') : '00'}</span></div>`).join('')}</div></section>`;
@@ -359,7 +422,7 @@ function pageTexts() {
   const pages = new Map();
   for (const e of toc) {
     // In the page the number and title are separate spans, so the dot after the number is not in the text.
-    const needle = e.text.replace(/^(\d+)\.\s/, '$1 ').replace(/^(Appendix [A-D])\.\s/, '$1 ').replace(/\s+/g, ' ');
+    const needle = e.text.replace(/^(\d+)\.\s/, '$1 ').replace(/^(Appendix [A-E])\.\s/, '$1 ').replace(/\s+/g, ' ');
     const idx = texts.findIndex((t, i) => i + 1 > tocPage && t.toLowerCase().includes(needle.toLowerCase()));
     pages.set(e.text, idx >= 0 ? idx + 1 : '');
   }

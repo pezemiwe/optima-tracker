@@ -8,7 +8,7 @@
 @page {
   size: A4;
   margin: 19mm 16mm 21mm 16mm;
-  @bottom-left { content: "Restricted use: not to be used for research purposes  \00B7  Cortex Tracker BRD/PRD v1.0"; font: 400 7.5pt Plex, sans-serif; color: #7a8499; }
+  @bottom-left { content: "Restricted use: not to be used for research purposes  \00B7  Cortex Tracker BRD/PRD v2.1"; font: 400 7.5pt Plex, sans-serif; color: #7a8499; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 7.5pt Plex, sans-serif; color: #7a8499; }
 }
 @page cover { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
@@ -18,7 +18,7 @@ html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { margin: 0; font: 400 9.6pt/1.5 Plex, "Helvetica Neue", Arial, sans-serif; color: var(--ink); }
 b, strong { font-weight: 600; }
 code { font-family: PlexMono, ui-monospace, monospace; font-size: .86em; background: #eef1f8; padding: 0 3px; border-radius: 3px; color: var(--brand); }
-td code { white-space: nowrap; }
+td code { overflow-wrap: break-word; }
 
 /* ---------- structure ---------- */
 section { break-before: page; }
@@ -175,3 +175,5 @@ table.dd-t { margin: 0; table-layout: auto; } table.dd-t td { font-size: 7.2pt; 
 .detail { margin-top: 3mm; padding: 2mm 4mm 0; border-left: 4px solid #86BC25; background: #FAFAFA; } .detail h3 { margin-top: 1mm; }
 table.api td { padding: 2px 6px; font-size: 8pt; }
 .front table.sign td { height: 6mm; } .front table { margin-bottom: 2mm; } .front .note { display: none; }
+.cards { grid-template-columns: repeat(5, 1fr); } .card b { font-size: 19pt; }
+table.dd-t td:first-child { white-space: nowrap; }
