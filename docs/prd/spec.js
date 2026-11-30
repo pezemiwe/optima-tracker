@@ -68,7 +68,7 @@ const capabilities = [
 /* ---------- section 7: cross-cutting rules ---------- */
 /* [id, rule, enforced where] */
 const businessRules = [
-  ['BRL-01', 'Passwords are at least 8 characters. The password minimum is 8 characters today and moves to 12 when the password policy (FR-AUT-15) is built. Sign-in failures for an email and address are limited to 10 per 15 minutes; registration to 20 per hour per address; password-reset requests to 5 per hour per email and address; reset submissions to 15 per hour per address. Exceeding a limit returns 429.', 'Server'],
+  ['BRL-01', 'Passwords are at least 12 characters, are not on a list of common passwords, are not a repeated character or a simple sequence, and do not contain the person\'s email name. Sign-in failures for an email and address are limited to 10 per 15 minutes; registration to 20 per hour per address; password-reset requests to 5 per hour per email and address; reset submissions to 15 per hour per address. Exceeding a limit returns 429.', 'Server'],
   ['BRL-02', 'A session lasts 30 days and renews when more than half its life has passed. Only a hash of the session token is stored.', 'Server'],
   ['BRL-03', 'An invitation is bound to one email address, is single use and expires after 14 days. A reset link by email expires after 1 hour; an administrator-created link after 24 hours; both are single use. Using a reset ends every other session of that person.', 'Server'],
   ['BRL-04', 'Names: workspace, project and sprint names 1 to 80 characters; status, label and custom-field names 1 to 40; saved-view names 1 to 60; link names 1 to 120.', 'Server and form'],
@@ -89,8 +89,8 @@ const businessRules = [
   ['BRL-19', 'Editing the same title or description concurrently is detected using the value present when editing began; the editor chooses to keep the other person\'s version or overwrite it. Different fields never conflict.', 'Server and client'],
   ['BRL-20', 'Completing a recurring task creates the next copy exactly once with the same details and a date moved forward by the rule. A month-end date is clamped to the last day of a shorter month.', 'Server'],
   ['BRL-21', 'Bulk actions apply to all selected tasks or none. Members cannot bulk-delete tasks they did not create.', 'Server'],
-  ['BRL-23', 'Every endpoint except sign-in, first-account sign-up, invitation lookup and password reset checks that the caller belongs to the workspace that owns the resource. "Signed in" alone never grants access to workspace data. Any signed-in person may create a new workspace.', 'Server'],
-  ['BRL-24', 'Deleting a workspace: access ends at once; it can be restored by an Owner for 14 days; then it is purged. Personal data is removed within 30 days of the purge request and backups age out within 35 days. (Today deletion is immediate and permanent.)', 'Server'],
+  ['BRL-23', 'Every endpoint except sign-in, first-account sign-up, invitation lookup and password reset checks that the caller belongs to the workspace that owns the resource. "Signed in" alone never grants access to workspace data. Only an Admin or Owner of an existing workspace may create a new workspace.', 'Server'],
+  ['BRL-24', 'A workspace is never deleted automatically. It is deleted only when an Admin or Owner chooses Delete and types its name; then access ends at once, an Owner can restore it for 14 days, and then it is purged. Personal data is removed within 30 days of the purge request and backups age out within 35 days. (Today deletion is immediate and permanent.)', 'Server'],
   ['BRL-25', 'Planned limits: API 600 requests per minute per token; import files up to 20 MB and 50,000 rows; time entries 1 to 1,440 minutes; trash kept 30 days; 25 dashboards per workspace; 50 automation rules per project; docs nested 5 levels; 1 to 10 results per goal; subtasks nested 5 levels. These are the same kind of rule as the ones above.', 'Server'],
   ['BRL-26', 'Every number in this table is a default. A workspace security policy may tighten a limit (for example a longer minimum password or a shorter session) but never loosen it below the default.', 'Server'],
   ['BRL-22', 'Lists larger than 500 rows are returned in cursor pages ordered by a stable key; the client renders 100 rows at a time.', 'Server and client'],
@@ -274,7 +274,7 @@ const plannedTables = [
   ['forms and form_submissions', 'Intake', 'form: project_id, fields, default status, public flag; submission: form_id, answers, task_id'],
   ['dashboards and widgets', 'Custom reporting', 'dashboard: workspace_id, name, shared; widget: dashboard_id, kind, filter, position'],
   ['tasks (added columns)', 'Trash with restore', 'deleted_at and deleted_by columns on tasks, with a 30-day purge job; comments, files and relations are hidden by their task'],
-  ['workspaces (added columns)', 'Time zone and deletion', 'timezone (IANA name), deleted_at, purge_after'],
+  ['workspaces (added columns)', 'Time zone and deletion', 'timezone (IANA name, default Africa/Lagos), deleted_at, purge_after'],
   ['project_members and guest_access', 'Private projects and guests', 'project_id, user_id, role; guest flag on members'],
   ['two_factor and recovery_codes', 'Two-factor sign-in', 'user_id, secret (encrypted), enrolled_at; hashed recovery codes'],
   ['sso_connections and scim_tokens', 'Identity providers', 'workspace_id, protocol, metadata, domain, role_map'],
@@ -328,7 +328,7 @@ const testScenarios = [
   ['T-11', 'Seed 10,000 tasks; open the list and board; scroll', 'Usable within 1 second; no frame stalls; the page only draws the rows on screen'],
   ['T-12', 'Complete a main flow using only the keyboard and a screen reader', 'All actions reachable and announced; no serious accessibility findings in light or dark'],
   ['T-13', 'Remove the last owner, delete a workspace without typing its name', 'Both refused'],
-  ['T-17', 'A signed-in person creates a second workspace; another person calls a workspace endpoint for a workspace they do not belong to', 'Creation succeeds and the creator is Owner; the other call returns 404 on every endpoint'],
+  ['T-17', 'An Admin creates a second workspace; a Member tries to; a person outside a workspace calls its endpoints', 'Admin succeeds and becomes Owner; Member is refused (403); outsider gets 404 on every endpoint'],
   ['T-18', 'An Admin removes a member, tries to remove an Owner, and a member leaves; the last Owner tries to leave', 'First and third succeed; second is refused; fourth is refused'],
   ['T-19', 'Planned: call the public API with a token and no Origin header, and with a cookie from another site', 'Token call succeeds; cookie call is refused'],
   ['T-14', 'Planned: automation rule that sets a due date when status changes, run twice on the same event', 'Applies once; run log shows one success and one duplicate skipped'],

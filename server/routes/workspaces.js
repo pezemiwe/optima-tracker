@@ -46,7 +46,10 @@ module.exports = function workspaceRoutes(pool, { mailer }) {
     next();
   };
 
+  /* Only an Admin or Owner of an existing workspace can start another one. */
   router.post('/workspaces', wrap(async (req, res) => {
+    const { rows: may } = await pool.query("SELECT 1 FROM members WHERE user_id = $1 AND role IN ('admin','owner') LIMIT 1", [req.user.id]);
+    if (!may[0]) throw new HttpError(403, 'Only an admin can create a workspace. Ask an admin of your workspace.', 'forbidden');
     const body = validate(req.body, { name: v.str(1, 80) }, { required: ['name'] });
     const ws = await tx(pool, async (c) => {
       const { rows } = await c.query('INSERT INTO workspaces (name, slug, created_by) VALUES ($1,$2,$3) RETURNING id, name, slug', [body.name, await uniqueSlug(c, body.name), req.user.id]);
@@ -71,7 +74,7 @@ module.exports = function workspaceRoutes(pool, { mailer }) {
     res.json({ ok: true });
   }));
 
-  router.delete('/workspaces/:wid', need('owner'), wrap(async (req, res) => {
+  router.delete('/workspaces/:wid', need('admin'), wrap(async (req, res) => {
     const body = validate(req.body || {}, { confirmName: v.str(1, 80) });
     if (body.confirmName !== req.workspace.name) throw new HttpError(400, 'Type the workspace name exactly to confirm deletion.');
     await pool.query('DELETE FROM workspaces WHERE id = $1', [req.workspace.id]);

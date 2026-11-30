@@ -120,7 +120,7 @@ test('board: drag a card between columns, and move one with the keyboard', async
   await owner.waitForSelector('[aria-label="Done column"] article[aria-label^="CLO-1 "]');
   const card = owner.locator('article[aria-label^="CLO-4 "]');
   await card.focus();
-  await owner.keyboard.press('Alt+ArrowRight');
+  await owner.keyboard.press('Shift+ArrowRight');
   await owner.waitForSelector('[aria-label="In progress column"] article[aria-label^="CLO-4 "]');
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')?.startsWith('CLO-4 ')), true, 'focus follows the card');
   assert.match(await owner.locator('[role="status"].sr-only').textContent(), /Moved CLO-4 to In progress/);
@@ -258,6 +258,11 @@ test('forgot password: the emailed link sets a new password and signs in', async
   assert.ok(mail, 'a reset email was sent');
   const link = mail.text.match(/https?:\/\/\S+\/reset\/[\w-]+/)[0].replace(/^https?:\/\/[^/]+/, base);
   await page.goto(link);
+  await page.fill('#pw1', 'short');
+  assert.equal(await page.locator('button:has-text("Set password and sign in")').isDisabled(), true, 'under 12 characters cannot be submitted');
+  await page.click('button:has-text("Suggest a strong password")');
+  assert.equal((await page.inputValue('#pw1')).length, 16, 'a 16-character password is suggested');
+  await page.waitForSelector('text=Very strong');
   await page.fill('#pw1', 'a brand new password');
   await page.fill('#pw2', 'a brand new password');
   await page.click('button:has-text("Set password and sign in")');
@@ -348,12 +353,12 @@ test('timeline: dependency arrows, drag to reschedule, keyboard moves', async ()
   assert.equal((await api('GET', `/tasks/${byNumber(3).id}`)).json.task.dueDate, ymd(11), 'dragging 3 days right moves the due date 3 days');
 
   await bar.focus();
-  await owner.keyboard.press('Alt+ArrowRight');
+  await owner.keyboard.press('Shift+ArrowRight');
   await owner.waitForTimeout(800);
-  assert.equal((await api('GET', `/tasks/${byNumber(3).id}`)).json.task.dueDate, ymd(12), 'Alt+Arrow moves a day');
-  await owner.keyboard.press('Alt+Shift+ArrowLeft');
+  assert.equal((await api('GET', `/tasks/${byNumber(3).id}`)).json.task.dueDate, ymd(12), 'Shift+Arrow moves a day');
+  await owner.keyboard.press('Shift+ArrowUp');
   await owner.waitForTimeout(800);
-  assert.equal((await api('GET', `/tasks/${byNumber(3).id}`)).json.task.dueDate, ymd(11), 'Alt+Shift+Arrow changes the end');
+  assert.equal((await api('GET', `/tasks/${byNumber(3).id}`)).json.task.dueDate, ymd(11), 'Shift+Up shortens the bar');
   void project;
 });
 

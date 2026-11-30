@@ -184,3 +184,38 @@ test('workspaces are isolated from each other', async () => {
   assert.equal((await outsider.get(`/api/workspaces/${wid}/members`)).status, 404);
   assert.equal((await outsider.get('/api/projects/not-a-uuid')).status, 404);
 });
+
+test('only an admin can create a workspace, an admin can delete one, and weak passwords are refused', async () => {
+  const wid = (await owner.get('/api/auth/me')).json.workspaces[0].id;
+  // Invite a member and an admin.
+  const mk = async (email, role) => {
+    const inv = await owner.post(`/api/workspaces/${wid}/invites`, { email, role });
+    const c = new Client(env.base);
+    const r = await c.post('/api/auth/register', { name: email.split('@')[0], email, password: PASSWORD, inviteToken: inv.json.token });
+    assert.equal(r.status, 201, JSON.stringify(r.json));
+    return c;
+  };
+  const member = await mk('miriam@example.com', 'member');
+  const admin = await mk('ade@example.com', 'admin');
+
+  const denied = await member.post('/api/workspaces', { name: 'Mine' });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.json.code, 'forbidden');
+
+  const made = await admin.post('/api/workspaces', { name: 'Admin Made' });
+  assert.equal(made.status, 201);
+  assert.equal(made.json.workspace.role, 'owner');
+
+  // An admin (not only an owner) can delete a workspace, with the name typed.
+  const w = made.json.workspace;
+  assert.equal((await admin.del(`/api/workspaces/${w.id}`, { confirmName: 'wrong' })).status, 400);
+  assert.equal((await admin.del(`/api/workspaces/${w.id}`, { confirmName: 'Admin Made' })).status, 200);
+  // A member of another workspace cannot delete this one.
+  assert.equal((await member.del(`/api/workspaces/${wid}`, { confirmName: 'Zenith Optima' })).status, 403);
+
+  // Password policy: length, common passwords, and the email name.
+  assert.equal((await member.post('/api/auth/password', { current: PASSWORD, next: 'Short1!' })).status, 400);
+  assert.equal((await member.post('/api/auth/password', { current: PASSWORD, next: 'password1234' })).status, 400);
+  assert.match((await member.post('/api/auth/password', { current: PASSWORD, next: 'miriam-is-great-2026' })).json.error, /email/);
+  assert.equal((await member.post('/api/auth/password', { current: PASSWORD, next: 'k7#Vq-2mPz.9Xw!c' })).status, 200);
+});

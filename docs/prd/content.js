@@ -8,8 +8,8 @@
 const doc = {
   product: 'Cortex Tracker',
   title: 'Business & Product Requirements Document',
-  version: '2.1',
-  date: '30 November 2026',
+  version: '2.2',
+  date: '1 December 2026',
   status: 'Draft for review',
 };
 
@@ -73,7 +73,9 @@ const permissionRows = [
   ['Remove an Owner', 0, 0, 0, 1],
   ['See member email addresses', 0, 0, 1, 1],
   ['Rename workspace', 0, 0, 1, 1],
-  ['Manage owners and delete the workspace', 0, 0, 0, 1],
+  ['Create a new workspace (Admin or Owner of an existing one)', 0, 0, 1, 1],
+  ['Delete a workspace (name typed to confirm)', 0, 0, 1, 1],
+  ['Appoint or remove Owners', 0, 0, 0, 1],
 ];
 
 /* ---------- scope and releases ---------- */
@@ -103,7 +105,7 @@ const modules = [
     code: 'AUT', name: 'Accounts and authentication',
     goal: 'People can sign in safely, recover access without help, and administrators can raise the security bar as customers demand it.',
     rows: [
-      ['01', 'Sign in with email and password; passwords are stored only as salted slow hashes and must be at least 8 characters.', 'M', 'D', 'Wrong email and wrong password give the same message and similar response time.'],
+      ['01', 'Sign in with email and password; passwords are stored only as salted slow hashes and must be at least 12 characters (see FR-AUT-15).', 'M', 'D', 'Wrong email and wrong password give the same message and similar response time.'],
       ['02', 'First-run setup creates the owner and workspace; afterwards sign-up requires an invitation.', 'M', 'D', 'A second visitor without an invite cannot create an account.'],
       ['03', 'Sessions use a random token in an HttpOnly, SameSite cookie (Secure in production), 30 days with sliding renewal; sign out ends the session.', 'M', 'D', 'Token stored only as a hash; expired or revoked sessions return 401.'],
       ['04', 'Forgot password by email: single-use link valid for 1 hour; the response never reveals whether an account exists; resetting signs out every other session.', 'M', 'D', 'Same response for known and unknown email; link works once.'],
@@ -117,24 +119,24 @@ const modules = [
       ['12', 'Account security page: list active sessions and devices, revoke any, view sign-in history.', 'C', 'N', 'Revoked session fails on its next request.'],
       ['13', 'Email verification for new accounts and account lockout after repeated failures.', 'S', 'N', 'Unverified accounts cannot accept invitations.'],
       ['14', 'SCIM provisioning and deprovisioning from identity providers.', 'C', 'N', 'Deactivated user loses access within 5 minutes.'],
-      ['15', 'Password policy set by the workspace: minimum length (8 today; 12 required to meet OWASP ASVS 4.0.3), refusal of common and breached passwords, and optional expiry.', 'S', 'N', 'A password on the common or breached list is refused with a clear message; the minimum length can be raised but never below 8.'],
+      ['15', 'Strong passwords, in the way a password manager enforces them. The minimum is 12 characters. Common, repetitive, sequence-like and email-based passwords are refused. Every place a password is chosen (first set-up, invitation sign-up, reset, change) shows a strength bar and a "Suggest a strong password" button that fills a random 16-character password containing upper case, lower case, digits and symbols, and the field accepts paste and password-manager autofill. Still to build: refusal of passwords found in known breaches (checked by sending only the first five characters of the password\'s SHA-1 hash to a breach-check service), a warning when a password was used before, and an administrator setting that raises the minimum or sets expiry.', 'S', 'P', 'A password under 12 characters, or on the refused list, is rejected by the server with a plain message; the suggestion button fills a 16-character password rated Very strong; the minimum can be raised but never lowered below 12.'],
     ],
   },
   {
     code: 'WSP', name: 'Workspaces, members and invitations',
     goal: 'A workspace is the security and billing boundary. Admins control who joins and what they can do.',
     rows: [
-      ['01', 'A user can belong to several workspaces and switch between them; workspaces are fully isolated. Any signed-in user may create a new workspace and becomes its Owner; sign-up for a first account still needs an invitation once the system has an owner.', 'M', 'D', 'Resources in other workspaces return 404.'],
+      ['01', 'A user can belong to several workspaces and switch between them; workspaces are fully isolated. Only an Admin or Owner of an existing workspace can create a new workspace, and becomes its Owner; the very first account is created at set-up. A person with no workspace cannot create one and must be invited.', 'M', 'D', 'Resources in other workspaces return 404; a Member or Viewer who tries to create a workspace is refused.'],
       ['02', 'Four roles (Owner, Admin, Member, Viewer) enforced on every request (see section 4.2).', 'M', 'D', 'Each permission in the matrix verified by automated tests.'],
       ['03', 'Invite by email: single-use link bound to the invited address, role chosen, valid 14 days, emailed automatically when email is configured, otherwise shown once to the admin.', 'M', 'D', 'Link works once; another account cannot use it.'],
       ['04', 'Accept an invitation as a new or an existing account.', 'M', 'D', 'Existing account sees a pending-invite prompt.'],
       ['05', 'Placeholder members: imported names can be claimed by an invitation so history stays attached to the real person.', 'S', 'D', 'Tasks of the placeholder move to the new account.'],
       ['06', 'Change a member\'s role, remove a member (their tasks become unassigned), or leave. Admins can remove members who are not Owners; only an Owner can remove an Owner; any member can leave; a workspace always keeps at least one Owner.', 'M', 'D', 'Demoting or removing the last owner is refused.'],
-      ['07', 'Rename and delete a workspace; deletion is owner-only and needs the name typed. Today deletion is immediate and permanent. Required: access ends at once, the workspace can be restored for 14 days, then it is purged (rule BRL-24).', 'M', 'P', 'Deletion without the exact name is refused; a deleted workspace can be restored within 14 days.'],
+      ['07', 'Rename and delete a workspace. A workspace is never deleted automatically (no expiry, no inactivity clean-up, no removal when its last project is deleted); it is deleted only when an Admin or Owner chooses Delete and types its name. Required in addition: after that, access ends at once and the workspace can be restored for 14 days before it is purged (rule BRL-24). Today deletion is immediate and permanent once confirmed.', 'M', 'P', 'Nothing in the system deletes a workspace except that explicit action; deletion without the exact name is refused; a deleted workspace can be restored within 14 days (to build).'],
       ['08', 'Guests: external collaborators restricted to chosen projects, with their own seat type.', 'S', 'N', 'A guest cannot see any project they were not added to.'],
       ['09', 'Private projects and per-project membership and roles.', 'S', 'N', 'Non-members cannot find a private project, even by search.'],
       ['10', 'Custom roles built from a permission list.', 'C', 'N', 'Custom role limits match its permission set.'],
-      ['11', 'Workspace time zone. A due time is a clock time read in the workspace time zone; reminders, scheduled automations and scheduled reports run in it.', 'M', 'N', 'A task due at 17:00 is due at 17:00 in the workspace zone for every viewer; scheduled items fire at the zone\'s local time.'],
+      ['11', 'Workspace time zone, set to West Africa Time (Africa/Lagos, UTC+1, no daylight saving) by default and changeable by an Admin. A due time is a clock time read in the workspace time zone; reminders, scheduled automations and scheduled reports run in it.', 'M', 'N', 'A new workspace has Africa/Lagos; a task due at 17:00 is due at 17:00 in the workspace zone for every viewer; scheduled items fire at the zone\'s local time.'],
       ['12', 'Other workspace settings: working days, default project template, branding.', 'C', 'N', 'Settings apply to new projects and to emails and exports.'],
     ],
   },
@@ -207,7 +209,7 @@ const modules = [
     goal: 'The same work, seen the way each role needs it. Views stay fast and respond to the same filters.',
     rows: [
       ['01', 'List: grouped by status, assignee, priority, label or none; sortable; collapsible groups; quick add; inline status and assignee; selection; renders 100 rows at a time.', 'M', 'D', 'A 10,000-task project is usable in under one second.'],
-      ['02', 'Board: columns from statuses; drag cards between and within columns with exact ordering; Alt+Arrow keyboard moves with spoken announcement; quick add.', 'M', 'D', 'Order persists; keyboard users can do everything a mouse can.'],
+      ['02', 'Board: columns from statuses; drag cards between and within columns with exact ordering; Shift+Left or Right keyboard moves with spoken announcement; quick add.', 'M', 'D', 'Order persists; keyboard users can do everything a mouse can.'],
       ['03', 'Backlog: sprints and backlog as sections; drag between them; inline story points; per-row sprint menu.', 'M', 'D', 'Dropping a task on a sprint assigns it.'],
       ['04', 'Timeline: bars from start to due date; drag to move, drag edges to resize; dependency arrows; Day, Week and Month zoom; today line; keyboard moves; list of unscheduled tasks.', 'S', 'D', 'A 3-day drag changes dates by 3 days.'],
       ['05', 'Calendar: month grid; drag to reschedule; click a day to add; panel of tasks without dates.', 'S', 'D', 'Dropping on a day sets the due date.'],
@@ -218,7 +220,7 @@ const modules = [
       ['10', 'Workload view: capacity versus assigned effort per person per week.', 'S', 'N', 'Overloaded people are flagged.'],
       ['11', 'Gantt extras: critical path and baselines.', 'C', 'N', 'Baseline comparison visible on bars.'],
       ['12', 'Per-user view preferences (density, columns) and read-only shareable view links.', 'C', 'N', 'A shared link shows data without sign-in only if enabled by an admin.'],
-      ['13', 'Move menu: pressing M on a focused board card or timeline bar opens a menu to pick the new column or date, as an alternative to Alt+Arrow keys, which some browsers use for back and forward.', 'S', 'N', 'Every move that Alt+Arrow performs can be done from the menu; no keyboard move depends on browser navigation keys.'],
+      ['13', 'Move menu: pressing M on a focused board card or timeline bar opens a menu to pick the new column or date, as a second keyboard route besides the Shift+Arrow keys.', 'S', 'N', 'Every keyboard move can also be done from the menu; no move depends on keys that browsers use for navigation.'],
     ],
   },
   {
@@ -409,7 +411,7 @@ const nfrs = [
   ['Performance', 'Interactive actions respond in under 300 ms at p95; opening a project of 10,000 tasks is usable in under 1 second; search under 200 ms at 20,000 tasks.', 'Measured on one instance with a local database: first page of 500 tasks about 28 ms; 2,000-task page about 114 ms; whole 20,000-task project in about 1 s; search about 78 ms; browser usable after about 0.3 s for 10,000 tasks. Not yet measured under production load.', 'Partly verified'],
   ['Scalability', 'Support 200 concurrent users and 1,000 members per workspace on a single instance; scale out with a shared session and rate-limit store.', 'Not yet load-tested. Today the sign-in rate limiter and live-update polling are per process.', 'Target, to validate'],
   ['Availability and recovery', '99.5% monthly availability; daily backups with point-in-time recovery; recovery time under 4 hours.', 'Health endpoint present; backups depend on the hosting database plan.', 'Target'],
-  ['Security', 'Meet OWASP ASVS level 2; TLS everywhere; secrets in environment variables; dependency scanning; independent penetration test before general availability.', 'Strong sign-in, origin checks, rate limits, role checks on every request, safe markdown and file serving, strict content-security policy are in place. Dependency scanning and penetration test pending.', 'Partly verified'],
+  ['Security', 'Meet OWASP ASVS 4.0.3 level 2; TLS everywhere; secrets in environment variables; dependency scanning; independent penetration test before general availability.', 'Strong sign-in, origin checks, rate limits, role checks on every request, safe markdown and file serving, strict content-security policy are in place. Dependency scanning and penetration test pending.', 'Partly verified'],
   ['Privacy and compliance', 'Data protection laws (for example GDPR and Nigeria\'s NDPA) supported through export, deletion, retention and a data-processing agreement.', 'Export and deletion tooling planned (FR-IMP-05, FR-ADM-04).', 'Planned'],
   ['Accessibility', 'WCAG 2.1 level AA; all functions available by keyboard.', 'Automated scan of every main screen in light and dark themes with zero serious or critical findings; keyboard alternatives for drag and drop. Manual screen-reader audit pending.', 'Partly verified'],
   ['Browser and device support', 'Latest two versions of Chrome, Edge, Firefox and Safari; responsive from 360 px wide.', 'Verified on Chromium (desktop and phone width). Other browsers not yet tested.', 'Partly verified'],
@@ -521,7 +523,7 @@ const openQuestions = [
 const shortcuts = [
   ['N', 'Create a task'], ['/', 'Focus search'], ['Ctrl or Cmd + K', 'Open the command palette'], ['[', 'Collapse or expand the sidebar'],
   ['?', 'Show shortcuts'], ['Esc', 'Close dialogs, menus and the task panel'], ['Ctrl + Enter', 'Save a form, send a comment'],
-  ['Alt + Left or Right', 'Move a board card to the neighbouring column; move a timeline bar by one day (some browsers also use these keys for back and forward; see FR-VWS-13)'], ['Alt + Shift + Left or Right', 'Change the end date of a timeline bar by one day'],
+  ['Shift + Left or Right', 'Move a board card to the neighbouring column; move a timeline bar by one day'], ['Shift + Up or Down', 'Shorten or lengthen a timeline bar by one day'],
 ];
 
 const glossary = [

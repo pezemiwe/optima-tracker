@@ -70,7 +70,7 @@ function WorkspaceSwitcher({ collapsed }) {
               {w.id === workspace.id && <Icon className="size-4 text-[#a6d95a]" name="check" />}
             </button>
           ))}
-          <button className="menu-item mt-1 border-t border-[#2a313b] !text-slate-200 hover:!bg-[#242a33]" onClick={() => { close(); openNewWorkspace(); }} type="button"><Icon name="add" />New workspace</button>
+          {workspaces.some((w) => w.role === 'admin' || w.role === 'owner') && <button className="menu-item mt-1 border-t border-[#2a313b] !text-slate-200 hover:!bg-[#242a33]" onClick={() => { close(); openNewWorkspace(); }} type="button"><Icon name="add" />New workspace</button>}
         </div>
       )}
     </Popover>

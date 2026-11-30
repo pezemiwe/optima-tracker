@@ -118,7 +118,7 @@ const accessMap = {
   'GET /auth/status': 'Anyone', 'GET /invites/:token': 'Anyone with the link', 'POST /auth/register': 'Anyone (first account, or with an invitation)', 'POST /auth/login': 'Anyone', 'POST /auth/forgot': 'Anyone',
   'GET /auth/reset/:token': 'Anyone with the link', 'POST /auth/reset': 'Anyone with the link', 'POST /auth/logout': 'Signed in', 'GET /auth/me': 'Signed in', 'PATCH /auth/me': 'Signed in', 'POST /auth/password': 'Signed in',
   'POST /invites/:token/accept': 'Signed in, as the invited address',
-  'POST /workspaces': 'Signed in (becomes Owner)', 'GET /workspaces/:wid': 'Viewer+', 'PATCH /workspaces/:wid': 'Admin+', 'DELETE /workspaces/:wid': 'Owner',
+  'POST /workspaces': 'Admin+ in any workspace (becomes Owner of the new one)', 'GET /workspaces/:wid': 'Viewer+', 'PATCH /workspaces/:wid': 'Admin+', 'DELETE /workspaces/:wid': 'Admin+ (name typed to confirm)',
   'GET /workspaces/:wid/rev': 'Viewer+', 'GET /workspaces/:wid/members': 'Viewer+ (emails shown to Admin+ only)', 'PATCH /workspaces/:wid/members/:uid': 'Admin+',
   'DELETE /workspaces/:wid/members/:uid': 'Admin+ for others (only Owner removes an Owner); anyone for themselves', 'POST /workspaces/:wid/members/:uid/reset-link': 'Admin+',
   'GET /workspaces/:wid/invites': 'Admin+', 'POST /workspaces/:wid/invites': 'Admin+', 'DELETE /workspaces/:wid/invites/:id': 'Admin+',
@@ -327,7 +327,7 @@ const resolutions = [
   ['INC-01', 'Applied', 'Matrix and FR-WSP-06 now say Admins remove non-owners, only Owners remove Owners, anyone can leave. This matches the code; the earlier API table was wrong.'],
   ['INC-02', 'Applied', 'FR-FIL-03 and the matrix: uploader or Admin+ may remove a file.'],
   ['INC-03', 'Applied', 'API table lists a real minimum role for every endpoint, read against the code. New rule BRL-23 requires a workspace-membership check on every workspace endpoint.'],
-  ['INC-04', 'Applied, confirm', 'Any signed-in person may create a workspace and becomes Owner (matches the code). FR-WSP-01 and BRL-23.'],
+  ['INC-04', 'Decided and built', 'Only an Admin or Owner of an existing workspace can create one. Server refuses others (403); the New workspace menu item is hidden for them; a person with no workspace sees a message to ask an admin. Tested.'],
   ['INC-05', 'Applied', 'Member list is Viewer+; emails only for Admin+ (matches the code).'],
   ['INC-06', 'Applied', 'Matrix row for deleting one\'s own comment.'],
   ['INC-07', 'Applied', 'BRL-17: origin check applies to cookie requests only; token calls skip it. Test T-19.'],
@@ -335,16 +335,16 @@ const resolutions = [
   ['INC-09', 'Applied', 'The data dictionary now reads the final saved-view constraint: all six view types. The table view is added when built.'],
   ['INC-10', 'Applied', 'Reminders are worked out when the Inbox opens and are not stored; email reminders belong to FR-NTF-07. One list of notification types in section 7.3.'],
   ['INC-11', 'Applied', 'Invitation notification rows added (recipient, in app, email).'],
-  ['INC-12', 'Applied, confirm', 'FR-WSP-11 is now Must and defines the time zone. BRL-07 says due time is read in the workspace zone. Foundations tier added to the dependency map.'],
+  ['INC-12', 'Decided', 'FR-WSP-11 is Must; the default is West Africa Time (Africa/Lagos, UTC+1, no daylight saving), changeable by an Admin. BRL-07 reads due time in the workspace zone. Foundations tier added to the dependency map. Not built yet.'],
   ['INC-13', 'Applied', 'FR-TSK-10 states the member rule, notification rule, filters and a migration from the single assignee.'],
   ['INC-14', 'Applied', 'FR-TSK-15 renamed Trash (soft delete); task state machine has a Trashed state; BRL-14 says what is true today. Planned columns replace the invented task_trash table.'],
   ['INC-15', 'Applied', 'Legacy import added to the entity list (23); audit_log.detail is jsonb; api_tokens has scopes (list); users.email shown as unique when present (from the code). Estimate limit is enforced by the server, as BRL-06 says.'],
-  ['INC-16', 'Applied, confirm', 'One deletion sequence in BRL-24: access ends at once, restore for 14 days, purge, personal data gone within 30 days, backups within 35.'],
+  ['INC-16', 'Decided and partly built', 'A workspace is never deleted automatically; only an Admin or Owner deleting it by name does it (built, tested; Admins were not allowed before). The 14-day restore before purge is still to build (BRL-24).'],
   ['INC-17', 'Applied', 'Planned limits moved into section 7.1 as BRL-25. BRL-26 says every limit is a default that policy may tighten, never loosen.'],
-  ['INC-18', 'Applied, confirm', 'FR-AUT-15 adds a password policy: 8 characters today, 12 to meet OWASP ASVS 4.0.3, common and breached passwords refused.'],
+  ['INC-18', 'Decided and partly built', 'Strong passwords like a password manager: 12 characters minimum, common, repetitive, sequence and email-based passwords refused, strength bar and a "Suggest a strong password" button on every password field (built, tested). Breach-list check and reuse warning still to build (FR-AUT-15).'],
   ['INC-19', 'Applied', 'Subtasks nest to 5 levels; roll-up rules stated in FR-TSK-12.'],
   ['INC-20', 'Applied', 'Webhooks use a per-task sequence number; each attempt is signed with its own time; a failing event does not block later ones.'],
-  ['INC-21', 'Applied, confirm', 'FR-VWS-13 adds a Move menu (key M) as an alternative; Alt+Arrow stays until the owner chooses another pair.'],
+  ['INC-21', 'Decided and built', 'Keys changed to Shift+Left/Right to move a card or bar and Shift+Up/Down to shorten or lengthen a bar. Browser tests updated and passing. The M menu (FR-VWS-13) is still to build. Whether Alt+Arrow really triggered back/forward could not be tested here, because automated browsers do not run the browser\'s own shortcuts; Shift+Arrow avoids the question.'],
   ['INC-22', 'Applied', 'FR-IMP-03: export as Excel and CSV; the CSV export uses the import columns.'],
   ['INC-23', 'Applied', 'Section 1 now shows built, partly built and planned separately, matching Appendix A.'],
   ['INC-24', 'Applied', 'Audit log capability is "To build"; the activity feed is named as what exists today; section 6.19 heading corrected.'],
@@ -368,7 +368,7 @@ ${table(['Item', 'Detail'], [
   ['Product owner', '<span class="blank"></span>'], ['Audience', 'Product owner, sponsors, engineering, design, QA, security and operations'],
 ], 'compact kv', ['26%', '74%'])}
 <h3>Revision history</h3>
-${table(['Version', 'Date', 'Author', 'Change'], [['1.0', '24 November 2026', 'Product', 'First draft'], ['2.0', '25 November 2026', 'Product', 'Rewritten for developers: capability list, detailed specifications, business rules, data dictionary, API reference, screens and test scenarios.'], [C.doc.version, C.doc.date, 'Product', 'Corrected 34 points from the inconsistency log: permissions and API access, time zone, deletion, limits, counts, mobile requirements and dependencies (Appendix E).']], 'compact', ['12%', '20%', '18%', '50%'])}
+${table(['Version', 'Date', 'Author', 'Change'], [['1.0', '24 November 2026', 'Product', 'First draft'], ['2.0', '25 November 2026', 'Product', 'Rewritten for developers: capability list, detailed specifications, business rules, data dictionary, API reference, screens and test scenarios.'], ['2.1', '30 November 2026', 'Product', 'Corrected 34 points from the inconsistency log (Appendix E).'], [C.doc.version, C.doc.date, 'Product', 'Product owner decisions applied and built: only Admins create workspaces, workspaces are deleted only by an Admin, West Africa Time by default, strong passwords with a generator, Shift+Arrow keys.']], 'compact', ['12%', '20%', '18%', '50%'])}
 <h3>Approvals</h3>
 ${table(['Role', 'Name', 'Signature', 'Date'], ['Product owner', 'Engineering lead', 'Security lead', 'Sponsor'].map((r) => [r, '<span class="blank"></span>', '<span class="blank"></span>', '<span class="blank"></span>']), 'compact sign', ['25%', '30%', '30%', '15%'])}
 <h3>How to read this document</h3>
@@ -381,7 +381,7 @@ ${table(['Role', 'Name', 'Signature', 'Date'], ['Product owner', 'Engineering le
 </section>`;
 
 sections.push(`<section>${h1('Review log resolutions', { appendix: true, letter: 'E' })}
-<p>How each point in the BRD inconsistency log (34 findings) was handled in version 2.1. "Applied, confirm" means the recommended answer is written in, but it is a decision for the product owner and may change.</p>
+<p>How each point in the BRD inconsistency log (34 findings) was handled in version 2.1. "Decided" marks answers the product owner gave in conversation.</p>
 ${table(['Ref', 'Outcome', 'What changed'], resolutions.map((r) => [`<code>${r[0]}</code>`, esc(r[1]), esc(r[2])]), 'compact', ['11%', '16%', '73%'])}</section>`);
 
 const tocPlaceholder = '__TOC__';

@@ -1,3 +1,4 @@
+import { generatePassword, strength, STRENGTH_LABEL } from '../lib/password.mjs';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Icon from '../components/Icon.jsx';
@@ -51,12 +52,22 @@ function Field({ label, id, error, children }) {
   return <div><label className="field-label" htmlFor={id}>{label}</label>{children}{error && <p className="mt-1 text-xs text-red-600">{error}</p>}</div>;
 }
 
-function PasswordInput({ id, value, onChange, autoComplete, placeholder }) {
+export function PasswordInput({ id, value, onChange, autoComplete, placeholder, suggest = false }) {
   const [shown, setShown] = useState(false);
+  const score = suggest ? strength(value) : 0;
   return (
-    <div className="relative">
-      <input autoComplete={autoComplete} className="input h-10 pr-10" id={id} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={shown ? 'text' : 'password'} value={value} />
-      <button aria-label={shown ? 'Hide password' : 'Show password'} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" onClick={() => setShown((s) => !s)} type="button"><Icon className="size-4" name="eye" /></button>
+    <div>
+      <div className="relative">
+        <input autoComplete={autoComplete} className="input h-10 pr-10" id={id} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={shown ? 'text' : 'password'} value={value} />
+        <button aria-label={shown ? 'Hide password' : 'Show password'} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" onClick={() => setShown((s) => !s)} type="button"><Icon className="size-4" name="eye" /></button>
+      </div>
+      {suggest && (
+        <div className="mt-2 flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div aria-hidden="true" className="flex flex-1 gap-1">{[1, 2, 3, 4].map((n) => <span className={`h-1 flex-1 rounded-full ${n <= score ? (score >= 3 ? 'bg-[#4a7a0a]' : score === 2 ? 'bg-amber-500' : 'bg-red-500') : 'bg-slate-200 dark:bg-slate-700'}`} key={n} />)}</div>
+          <span aria-live="polite" className="w-14 text-right">{value ? STRENGTH_LABEL[score] : ''}</span>
+          <button className="font-medium text-[#4a7a0a] hover:underline dark:text-[#a6d95a]" onClick={() => { onChange(generatePassword()); setShown(true); }} type="button">Suggest a strong password</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -141,9 +152,9 @@ export function SetupPage() {
         <Field id="ws" label="Workspace name"><input className="input h-10" id="ws" maxLength={80} onChange={(e) => set('workspaceName')(e.target.value)} value={form.workspaceName} /></Field>
         <Field id="name" label="Your name"><input autoComplete="name" autoFocus className="input h-10" id="name" maxLength={80} onChange={(e) => set('name')(e.target.value)} value={form.name} /></Field>
         <Field id="email" label="Work email"><input autoComplete="email" className="input h-10" id="email" onChange={(e) => set('email')(e.target.value)} type="email" value={form.email} /></Field>
-        <Field id="password" label="Password"><PasswordInput autoComplete="new-password" id="password" onChange={set('password')} placeholder="At least 8 characters" value={form.password} /></Field>
+        <Field id="password" label="Password"><PasswordInput autoComplete="new-password" suggest id="password" onChange={set('password')} placeholder="At least 12 characters" value={form.password} /></Field>
         <FormError message={error} />
-        <button className="btn btn-primary h-10" disabled={busy || !form.name.trim() || !form.email || form.password.length < 8 || !form.workspaceName.trim()} type="submit">{busy ? <Spinner className="size-4" /> : 'Create workspace'}</button>
+        <button className="btn btn-primary h-10" disabled={busy || !form.name.trim() || !form.email || form.password.length < 12 || !form.workspaceName.trim()} type="submit">{busy ? <Spinner className="size-4" /> : 'Create workspace'}</button>
       </form>
     </AuthLayout>
   );
@@ -216,9 +227,9 @@ export function InvitePage({ token }) {
         <form className="grid gap-4" onSubmit={register}>
           <Field id="name" label="Your name"><input autoComplete="name" autoFocus className="input h-10" id="name" maxLength={80} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} value={form.name} /></Field>
           <Field id="email" label="Email"><input className="input h-10" disabled id="email" value={invite.email} /></Field>
-          <Field id="password" label="Choose a password"><PasswordInput autoComplete="new-password" id="password" onChange={(v) => setForm((f) => ({ ...f, password: v }))} placeholder="At least 8 characters" value={form.password} /></Field>
+          <Field id="password" label="Choose a password"><PasswordInput autoComplete="new-password" suggest id="password" onChange={(v) => setForm((f) => ({ ...f, password: v }))} placeholder="At least 12 characters" value={form.password} /></Field>
           <FormError message={error} />
-          <button className="btn btn-primary h-10" disabled={busy || !form.name.trim() || form.password.length < 8} type="submit">{busy ? <Spinner className="size-4" /> : 'Create account and join'}</button>
+          <button className="btn btn-primary h-10" disabled={busy || !form.name.trim() || form.password.length < 12} type="submit">{busy ? <Spinner className="size-4" /> : 'Create account and join'}</button>
         </form>
       )}
     </AuthLayout>
@@ -227,31 +238,12 @@ export function InvitePage({ token }) {
 
 /* A signed-in user who belongs to no workspace yet. */
 export function WelcomePage() {
-  const { user, pendingInvites, signOut, addWorkspace } = useAuth();
-  const { navigate } = useRoute();
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function create(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const { workspace } = await api.post('/workspaces', { name });
-      addWorkspace(workspace);
-      navigate(`/w/${workspace.slug}`, { replace: true });
-    } catch (err) { setError(err.message); setBusy(false); }
-  }
-
+  const { user, pendingInvites, signOut } = useAuth();
   return (
-    <AuthLayout footer={<button className="font-medium text-[#4a7a0a] hover:underline dark:text-[#a6d95a]" onClick={signOut} type="button">Sign out</button>} subtitle={`Signed in as ${user.email}. Create a workspace, or ask an admin to invite you to one.`} title={`Welcome, ${user.name.split(' ')[0]}`}>
-      {pendingInvites.length > 0 && <p className="mb-4 rounded-lg bg-[#86bc25]/10 px-3 py-2 text-sm">You have {pendingInvites.length} pending invitation{pendingInvites.length > 1 ? 's' : ''}. Open the invite link you were sent to join.</p>}
-      <form className="grid gap-4" onSubmit={create}>
-        <Field id="ws" label="Workspace name"><input autoFocus className="input h-10" id="ws" maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="e.g. My team" value={name} /></Field>
-        <FormError message={error} />
-        <button className="btn btn-primary h-10" disabled={busy || !name.trim()} type="submit">Create workspace</button>
-      </form>
+    <AuthLayout footer={<button className="font-medium text-[#4a7a0a] hover:underline dark:text-[#a6d95a]" onClick={signOut} type="button">Sign out</button>} subtitle={`Signed in as ${user.email}. You do not belong to a workspace yet. Ask an admin to invite you.`} title={`Welcome, ${user.name.split(' ')[0]}`}>
+      {pendingInvites.length > 0
+        ? <p className="rounded-lg bg-[#86bc25]/10 px-3 py-2 text-sm">You have {pendingInvites.length} pending invitation{pendingInvites.length > 1 ? 's' : ''}. Open the invite link you were sent to join.</p>
+        : <p className="text-sm text-slate-500 dark:text-slate-400">Only an admin can create a workspace and invite people into it.</p>}
     </AuthLayout>
   );
 }
@@ -325,10 +317,10 @@ export function ResetPage({ token }) {
   return (
     <AuthLayout subtitle="Choose a new password. You will be signed in and every other device will be signed out." title="Choose a new password">
       <form className="grid gap-4" onSubmit={submit}>
-        <Field id="pw1" label="New password"><PasswordInput autoComplete="new-password" id="pw1" onChange={(v) => setPw((p) => ({ ...p, next: v }))} placeholder="At least 8 characters" value={pw.next} /></Field>
+        <Field id="pw1" label="New password"><PasswordInput autoComplete="new-password" suggest id="pw1" onChange={(v) => setPw((p) => ({ ...p, next: v }))} placeholder="At least 12 characters" value={pw.next} /></Field>
         <Field id="pw2" label="Repeat new password"><PasswordInput autoComplete="new-password" id="pw2" onChange={(v) => setPw((p) => ({ ...p, again: v }))} value={pw.again} /></Field>
         <FormError message={error} />
-        <button className="btn btn-primary h-10" disabled={busy || pw.next.length < 8 || !pw.again} type="submit">{busy ? <Spinner className="size-4" /> : 'Set password and sign in'}</button>
+        <button className="btn btn-primary h-10" disabled={busy || pw.next.length < 12 || !pw.again} type="submit">{busy ? <Spinner className="size-4" /> : 'Set password and sign in'}</button>
       </form>
     </AuthLayout>
   );

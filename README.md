@@ -7,7 +7,7 @@ One Node server, one Postgres database, and a React frontend styled with Tailwin
 
 | Area | Features |
 |---|---|
-| **Accounts** | Email and password sign-in, cookie sessions, profile, light/dark/auto theme. **Forgot password** by email, or an admin-generated one-time reset link when email is not set up. |
+| **Accounts** | Email and password sign-in (12 characters minimum, with a strength bar and a strong-password suggestion), cookie sessions, profile, light/dark/auto theme. **Forgot password** by email, or an admin-generated one-time reset link when email is not set up. |
 | **Workspaces and roles** | Several workspaces per user. Owner, Admin, Member and Viewer roles. Invite-only sign-up with single-use, email-bound links (emailed automatically when email is configured). |
 | **Projects** | Keys like `WEB-12`, colours, descriptions, leads, archive and restore, custom statuses and labels, **custom fields** (text, number, date, choice list, checkbox). |
 | **Tasks** | Status, priority, assignee, labels, start and due date, due time, estimate, **story points**, subtasks, links, **file attachments**, watchers, **markdown descriptions with clickable checklists**, **recurring tasks** (daily, weekdays, weekly, monthly). |
@@ -18,7 +18,7 @@ One Node server, one Postgres database, and a React frontend styled with Tailwin
 | **Finding things** | Search, multi-field filters including sprint, grouping, sorting, saved views (private or shared), a `Ctrl K` palette that searches every project. |
 | **Bulk work** | Multi-select tasks to change status, priority, assignee, due date or sprint, or delete. |
 | **Reporting** | Home dashboard (my work, project progress, team workload, activity), sprint burndown, Excel export per project including custom fields. |
-| **Quality** | Responsive down to phone width, WCAG A/AA scans of every main screen in light and dark, keyboard shortcuts (`N`, `/`, `[`, `?`), 10,000-task projects open in under a second. |
+| **Quality** | Responsive down to phone width, WCAG A/AA scans of every main screen in light and dark, keyboard shortcuts (`N`, `/`, `[`, `?`, Shift+Arrow to move cards and timeline bars), 10,000-task projects open in under a second. |
 
 ### Roles
 
@@ -26,8 +26,8 @@ One Node server, one Postgres database, and a React frontend styled with Tailwin
 |---|---|
 | Viewer | Read everything in the workspace, download files. |
 | Member | Create and edit tasks, comment, attach files, plan sprints, create projects and labels. Can delete tasks they created. |
-| Admin | Everything a member can, plus members and invites, reset links, project settings, statuses, labels, custom fields, and delete any task or comment. |
-| Owner | Everything, including managing owners and deleting the workspace. A workspace always keeps at least one owner. |
+| Admin | Everything a member can, plus members and invites, reset links, project settings, statuses, labels, custom fields, delete any task or comment, create new workspaces and delete a workspace (with its name typed). |
+| Owner | Everything, including appointing and removing owners. A workspace always keeps at least one owner. |
 
 ## Upgrading from the original close-out checklist
 

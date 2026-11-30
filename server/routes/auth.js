@@ -72,7 +72,7 @@ module.exports = function authRoutes(pool, { mailer }) {
       name: v.str(1, 80), email: v.email, password: (x) => x,
       inviteToken: v.str(1, 100), workspaceName: v.str(1, 80),
     }, { required: ['name', 'email', 'password'] });
-    checkPasswordStrength(body.password);
+    checkPasswordStrength(body.password, body.email);
     const passwordHash = await hashPassword(body.password);
 
     const result = await tx(pool, async (c) => {
@@ -168,7 +168,7 @@ module.exports = function authRoutes(pool, { mailer }) {
 
   router.post('/auth/password', requireAuth, wrap(async (req, res) => {
     const body = validate(req.body, { current: (x) => x, next: (x) => x }, { required: ['current', 'next'] });
-    checkPasswordStrength(body.next);
+    checkPasswordStrength(body.next, req.user.email);
     const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
     if (!(await verifyPassword(String(body.current), rows[0].password_hash))) throw new HttpError(400, 'Your current password is incorrect.', 'bad_credentials');
     const hash = await hashPassword(body.next);

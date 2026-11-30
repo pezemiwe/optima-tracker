@@ -20,8 +20,9 @@ function Card({ task, pd, canWrite, dragging, onOpen, onDragStart, onDragEnd, ac
       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', task.id); onDragStart(task); }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(task);
-        // Keyboard alternative to dragging: Alt + arrow keys move the card to the neighbouring column.
-        else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && canWrite) { e.preventDefault(); onKeyMove(task, e.key === 'ArrowLeft' ? -1 : 1); }
+        // Keyboard alternative to dragging: Shift + left or right arrow moves the card to the neighbouring column.
+        // Shift is used instead of Alt because Alt + arrow means back and forward in some browsers.
+        else if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && canWrite) { e.preventDefault(); onKeyMove(task, e.key === 'ArrowLeft' ? -1 : 1); }
       }}
       aria-describedby="board-keys"
       tabIndex={0}
@@ -117,7 +118,7 @@ export default function BoardView({ tasks, pd, actions, canWrite, onOpen, active
 
   return (
     <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-4">
-      <p className="sr-only" id="board-keys">Press Enter to open. Hold Alt and press the left or right arrow to move this card to another column.</p>
+      <p className="sr-only" id="board-keys">Press Enter to open. Hold Shift and press the left or right arrow to move this card to another column.</p>
       <p aria-live="polite" className="sr-only" role="status">{announcement}</p>
       {columns.map((column) => (
         <section

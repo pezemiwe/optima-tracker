@@ -1,3 +1,4 @@
+import { PasswordInput } from './auth.jsx';
 import { useState } from 'react';
 import { api } from '../api.js';
 import Icon from '../components/Icon.jsx';
@@ -67,10 +68,10 @@ export default function Account() {
           <h2 className="font-semibold">Change password</h2>
           <form className="mt-4 grid max-w-sm gap-4" onSubmit={changePassword}>
             <div><label className="field-label" htmlFor="pw-cur">Current password</label><input autoComplete="current-password" className="input" id="pw-cur" onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} type="password" value={pw.current} /></div>
-            <div><label className="field-label" htmlFor="pw-new">New password</label><input autoComplete="new-password" className="input" id="pw-new" onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} placeholder="At least 8 characters" type="password" value={pw.next} /></div>
+            <div><label className="field-label" htmlFor="pw-new">New password</label><PasswordInput autoComplete="new-password" id="pw-new" onChange={(v) => setPw((p) => ({ ...p, next: v }))} placeholder="At least 12 characters" suggest value={pw.next} /></div>
             <div><label className="field-label" htmlFor="pw-again">Repeat new password</label><input autoComplete="new-password" className="input" id="pw-again" onChange={(e) => setPw((p) => ({ ...p, again: e.target.value }))} type="password" value={pw.again} /></div>
             {pwError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200" role="alert">{pwError}</p>}
-            <div><button className="btn btn-primary" disabled={pwBusy || !pw.current || pw.next.length < 8} type="submit">Change password</button></div>
+            <div><button className="btn btn-primary" disabled={pwBusy || !pw.current || pw.next.length < 12} type="submit">Change password</button></div>
             <p className="faint text-xs">Changing your password signs you out of every other device.</p>
           </form>
         </section>

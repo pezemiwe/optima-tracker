@@ -143,3 +143,16 @@ test('colour helper picks readable text for any background', async () => {
   assert.equal(colors.readableOn('#ffffff'), '#0b0d10');
   assert.equal(colors.readableOn('#0b0d10'), '#ffffff');
 });
+
+test('generated passwords are 16 characters, varied and rated strong', async () => {
+  const { generatePassword, strength } = await import('../src/lib/password.mjs');
+  for (let i = 0; i < 200; i++) {
+    const p = generatePassword();
+    assert.equal(p.length, 16);
+    assert.match(p, /[a-z]/); assert.match(p, /[A-Z]/); assert.match(p, /[0-9]/); assert.match(p, /[-_.!@#$%*]/);
+    assert.equal(strength(p), 4);
+  }
+  assert.notEqual(generatePassword(), generatePassword());
+  assert.equal(strength('short'), 1);
+  assert.equal(strength(''), 0);
+});

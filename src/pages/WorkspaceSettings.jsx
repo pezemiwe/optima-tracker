@@ -9,7 +9,7 @@ import { useAuth } from '../state/auth.jsx';
 import { useWorkspace } from '../state/workspace.jsx';
 
 const ROLES = [
-  { value: 'owner', label: 'Owner', help: 'Everything, including deleting the workspace and managing owners.' },
+  { value: 'owner', label: 'Owner', help: 'Everything, including managing owners.' },
   { value: 'admin', label: 'Admin', help: 'Manage members, projects, statuses and labels.' },
   { value: 'member', label: 'Member', help: 'Create and edit tasks, comment, and create projects.' },
   { value: 'viewer', label: 'Viewer', help: 'Read-only access.' },
@@ -26,7 +26,7 @@ function Section({ title, description, children }) {
 }
 
 function General() {
-  const { workspace, isAdmin, isOwner, sync } = useWorkspace();
+  const { workspace, isAdmin, sync } = useWorkspace();
   const { renameWorkspace, removeWorkspace, workspaces, user } = useAuth();
   const { navigate } = useRoute();
   const toast = useToast();
@@ -73,7 +73,7 @@ function General() {
       <Section title="Leave or delete">
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-danger" onClick={leave} type="button"><Icon className="size-4" name="logout" />Leave workspace</button>
-          {isOwner && <button className="btn btn-danger" onClick={() => setDeleting(true)} type="button"><Icon className="size-4" name="trash" />Delete workspace</button>}
+          {isAdmin && <button className="btn btn-danger" onClick={() => setDeleting(true)} type="button"><Icon className="size-4" name="trash" />Delete workspace</button>}
         </div>
       </Section>
       {deleting && <TypeToConfirm name={workspace.name} noun="workspace" onClose={() => setDeleting(false)} onConfirm={destroy} />}

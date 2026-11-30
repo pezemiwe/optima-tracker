@@ -144,9 +144,11 @@ export default function TimelineView({ tasks, pd, actions, canWrite, onOpen, act
 
   function onKey(e, t) {
     if (e.key === 'Enter') { onOpen(t); return; }
-    if (!e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key) || !canWrite) return;
+    // Shift + left or right moves the bar a day; Shift + up shortens it and Shift + down lengthens it by a day.
+    if (!e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || !canWrite) return;
     e.preventDefault();
-    commit(t, e.shiftKey ? 'end' : 'move', e.key === 'ArrowLeft' ? -1 : 1);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') commit(t, 'move', e.key === 'ArrowLeft' ? -1 : 1);
+    else commit(t, 'end', e.key === 'ArrowUp' ? -1 : 1);
   }
 
   const barFor = (t) => {
@@ -171,7 +173,7 @@ export default function TimelineView({ tasks, pd, actions, canWrite, onOpen, act
           {ZOOMS.map(([k, label]) => <button aria-checked={zoom === k} className={`h-8 rounded-md px-3 text-xs font-medium ${zoom === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950' : 'muted'}`} key={k} onClick={() => setZoom(k)} role="radio" type="button">{label}</button>)}
         </div>
         <button className="btn btn-sm" onClick={() => { if (scroller.current) scroller.current.scrollTo({ left: Math.max(0, x(today) - 160), behavior: 'smooth' }); }} type="button">Today</button>
-        <p className="faint ml-auto text-xs">{canWrite ? 'Drag a bar to reschedule, drag its edges to resize. Keyboard: Alt+Arrow moves a day, Alt+Shift+Arrow changes the end.' : 'View only.'}</p>
+        <p className="faint ml-auto text-xs">{canWrite ? 'Drag a bar to reschedule, drag its edges to resize. Keyboard: Shift+Left or Right moves a day, Shift+Up shortens and Shift+Down lengthens.' : 'View only.'}</p>
       </div>
 
       <div className="surface overflow-hidden">
@@ -202,7 +204,7 @@ export default function TimelineView({ tasks, pd, actions, canWrite, onOpen, act
                     </button>
                     <div className="relative" style={{ width, ...grid }}>
                       <div
-                        aria-label={`${t.projectKey}-${t.number} ${t.title}, ${formatDay(start)} to ${formatDay(end)}${canWrite ? '. Alt plus arrow keys move it.' : ''}`}
+                        aria-label={`${t.projectKey}-${t.number} ${t.title}, ${formatDay(start)} to ${formatDay(end)}${canWrite ? '. Shift plus left or right arrow keys move it; shift plus up or down changes its length.' : ''}`}
                         className={`group absolute top-1.5 flex h-6 select-none items-center overflow-hidden rounded-md text-[11px] font-medium shadow-sm outline-none ring-offset-1 focus-visible:ring-2 focus-visible:ring-[#86bc25] ${canWrite ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${drag?.id === t.id ? 'opacity-80' : ''}`}
                         onClick={() => { if (!canWrite) onOpen(t); }}
                         onKeyDown={(e) => onKey(e, t)}

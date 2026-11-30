@@ -8,6 +8,8 @@ const SESSION_DAYS = 30;
 /* ---------- passwords (scrypt) ---------- */
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
+const { MIN_LENGTH, MAX_LENGTH, weakReason } = require('./password');
+
 function scrypt(password, salt) {
   return new Promise((resolve, reject) => {
     crypto.scrypt(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p }, (err, key) => (err ? reject(err) : resolve(key)));
@@ -29,10 +31,12 @@ async function verifyPassword(password, stored) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
-function checkPasswordStrength(password) {
+function checkPasswordStrength(password, email) {
   if (typeof password !== 'string') throw new HttpError(400, 'Password is required.');
-  if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
-  if (password.length > 200) throw new HttpError(400, 'Password is too long.');
+  if (password.length < MIN_LENGTH) throw new HttpError(400, `Password must be at least ${MIN_LENGTH} characters.`, 'weak_password');
+  if (password.length > MAX_LENGTH) throw new HttpError(400, 'Password is too long.');
+  const why = weakReason(password, email);
+  if (why) throw new HttpError(400, why, 'weak_password');
 }
 
 /* ---------- tokens ---------- */
